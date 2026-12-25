@@ -185,7 +185,7 @@
 - **로컬 AI 상태창 안내**: README 에 `mac_status` 가 읽는 `http://127.0.0.1:8003/api/status`(기본 `STATUS_PORT`, `QURI_STATUS_URL`) 설명, 상태 페이지 서버(`status_server.py`)는 이 팩에 따로 포함되지 않는다는 경계, 응답 JSON 구조, `tailscale serve --bg --https=8445 http://127.0.0.1:8003` 로 폰에서 보는 방법(제네릭 자리표시자만 사용 · Funnel 금지) 추가.
 - `mac_status.py` 템플릿에 빠져 있던 `import os` 추가(`QURI_STATUS_URL` 환경변수 읽기).
 - 검증: `verify.sh --pack-only` **101/101** · `SHA256SUMS.txt` **50/50** · bash -n 11/11 · py_compile 28/28 · 격리 모의 설치(빈 합성 DB) `--extras none` 10/16 · `image_gen,video_gen` 12/16 · `all` 16/16 · `1,4` 12/16 모두 verify **PASS=156 WARN=1 FAIL=0**(WARN=1 은 샌드박스 모델 미존재 경고) · 개인정보·비밀값 스캔 **0건**(54파일).
-- 파일 수 52개, __TAR_META__
+- 파일 수 52개, 압축(`quri-dist-20261225.tar.gz`) 250,625 B, SHA-256 `a78ea7aa1959f7f57e7595ec623604177073333066e5883902336f7a749b0abe` (tar 소유자 `root/wheel`).
 
 ---
 
