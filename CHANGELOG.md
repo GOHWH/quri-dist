@@ -210,8 +210,8 @@
 - **`download_models.sh --preset full`** 가 `qwen-omni-q8` 에서 `assemble_qwen_omni.sh` 를 실제 호출(`--dry-run` 이면 조립 미리보기 그대로 출력) · `--list`/`--dry-run` 에 mflux·assemble·LoRA 3종 상세 표시.
 - **`설치시작.command` 메뉴 5** 하위에 `4) qwen-omni-q8 자동 조립 (미리보기 / 실행)` 추가(하위 선택 [0-4] · 기존 1~3 그대로) · `설치시작.command`·`install.sh` 의 hf 탐지에 `$(uv tool dir)/mflux/bin/hf` 포함 · `install.sh` 안내 문구 갱신.
 - `verify.sh` 필수 파일 목록에 `scripts/assemble_qwen_omni.sh` 추가 · `MODELS_GUIDE.md`(LoRA 3종 rev·파일명·크기·sha256·rename 표 · turbo raw 주의 · qwen-omni-q8 자동 조립 절차) · `README.md` · `CHANGELOG.md` 갱신.
-- 검증: `verify.sh --pack-only` **104/104**(PASS=104 WARN=0 FAIL=0) · `SHA256SUMS.txt` **51/51** · `bash -n` 12/12 · `py_compile` 28/28 · 개인정보·비밀값 스캔 0 hits(파일 55개) · 가짜 `hf`·`mflux-save`·`shasum`·`stat` 스텁 격리 테스트 **24 checks PASS**(dry-run·LoRA 3종 정확 파일/rev/rename/skip/실패 처리·조립 원자적 교체·임시 정리·스킵·raw 판별·turbo 자동 생성·실패 정리) · `설치시작.command` 메뉴 5→4 pty PASS · 기존 `install.sh` 격리 모의 설치 4종 PASS=159 WARN=1 FAIL=0 · 남은 캐비앳: macOS 실기(mflux 0.24.0·실제 14.23GB) 실실행 미수행.
-- 파일 수 53개, 압축(`quri-dist-20261225.tar.gz`) 266,776 B, SHA-256 `1aa3fb2f7a0826a83ae6bee1af2a5dd8f05ffcfdc022ed03a0130b172938ccdb` (tar 소유자 `root/wheel` · Release `v2026.12.25` 첨부 교체).
+- 검증: `verify.sh --pack-only` **104/104**(PASS=104 WARN=0 FAIL=0) · `SHA256SUMS.txt` **51/51** · `bash -n` 12/12 · `py_compile` 28/28 · 개인정보·비밀값 스캔 0 hits(파일 55개) · 가짜 `hf`·`mflux-save`·`shasum`·`stat` 스텁 격리 테스트 **25 checks PASS**(dry-run·LoRA 3종 정확 파일/rev/rename/skip/실패 처리·조립 원자적 교체·임시 정리·스킵·디렉터리 심링크 레이아웃·raw 판별·turbo 자동 생성·실패 정리) · `설치시작.command` 메뉴 5→4 pty PASS · 기존 `install.sh` 격리 모의 설치 4종 PASS=159 WARN=1 FAIL=0 · 남은 캐비앳: macOS 실기(mflux 0.24.0·실제 14.23GB) 실실행 미수행.
+- 파일 수 53개, 압축(`quri-dist-20261225.tar.gz`) 266,845 B, SHA-256 `1df79fbefff0643258f63585a979b23c391bdd9bbbd8a2f0391f7d675533154f` (tar 소유자 `root/wheel` · Release `v2026.12.25` 첨부 교체).
 
 ---
 

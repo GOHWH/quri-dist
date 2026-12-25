@@ -124,7 +124,8 @@ find_hf() {
 }
 
 safetensors_count() {
-  find "$1" -type f -name '*.safetensors' 2>/dev/null | wc -l | tr -d ' '
+  # -L: ~/models/<모델명> 이 디렉터리 심링크인 경우(macOS BSD find)에도 내부를 따라간다
+  find -L "$1" -type f -name '*.safetensors' 2>/dev/null | wc -l | tr -d ' '
 }
 
 # mflux-save 가 만든 저장본인지 (transformer/model.safetensors.index.json 기준)

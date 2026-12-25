@@ -77,11 +77,11 @@
       · y → 3(가짜 hf 로 실제 다운로드 · 다른 저장 폴더) → check_models.py 재실행 → 검사·심링크 대상에 폴더 추가 → 설치 계속 (rc=0)
   - install.sh 비대화형(--dry-run --non-interactive · non-tty): 멈추지 않고 `bash scripts/download_models.sh --preset <preset> --dest "<경로>"` 한 줄 출력 · --yes 별칭 동일 동작
   - 기존 격리 모의 설치 4종(--extras none/image_gen,video_gen/all/1,4) PASS=159 WARN=1 FAIL=0 유지
-[10] qwen-omni-q8 자동 조립 · 공개 HF LoRA 3종 자동 다운로드 (가짜 hf/mflux-save/shasum/stat 스텁 격리 테스트)   PASS 24/24
+[10] qwen-omni-q8 자동 조립 · 공개 HF LoRA 3종 자동 다운로드 (가짜 hf/mflux-save/shasum/stat 스텁 격리 테스트)   PASS 25/25
   - download_models.sh --list / --preset standard --dry-run / --preset full --dry-run: LoRA 3종 repo·원본 파일명·rev·local-dir 정확 출력 · [수동] Civitai 2종 · mflux-save turbo · assemble 미리보기 · dry-run 은 아무것도 만들지 않음
   - standard 실제(가짜 스텁): LoRA 3종 각 파일 1개씩만 rev 고정 다운로드 · retro/fantasy 로컬 이름 rename · SHA-256 검증 · 재실행 시 기존 파일 스킵(hf 재호출 없음) · 잘못된 SHA/크기 실패 처리 · tmp 폴더 정리
   - assemble_qwen_omni.sh --dry-run: hf 2파일·rev·ln -sfn·mflux-save(--base-model qwen-image-2.1 --quantize 8)·mv 명령 그대로 출력 · 도구 미설치 시 uv tool install "mflux==0.24.0" 안내 후 exit 0 · $(uv tool dir)/mflux/bin 탐색
-  - assemble 실실행 시뮬레이션: 임시 소스 basename qwen-omni-src · 심링크 4개·config·가중치 심링크 · 임시 출력 → 검증 → 원자적 mv · 임시폴더 정리 · mflux_model.json model_name=qwen-omni-src · 이미 완성본 있으면 스킵 · 불완전 기존 폴더 보존(중단) · HF raw turbo 판별 중단 · --skip-turbo 중단 · --yes 시 turbo 자동 생성(tmp→mv)+HF 캐시 정리 안내 · 비대화형 무--yes 중단 · --turbo-dir 분리 · SHA/크기 불일치·mflux-save 실패 시 rc=1 + trap 정리
+  - assemble 실실행 시뮬레이션: 임시 소스 basename qwen-omni-src · 심링크 4개·config·가중치 심링크 · 임시 출력 → 검증 → 원자적 mv · 임시폴더 정리 · mflux_model.json model_name=qwen-omni-src · 이미 완성본 있으면 스킵(디렉터리 심링크 레이아웃 포함) · 불완전 기존 폴더 보존(중단) · HF raw turbo 판별 중단 · --skip-turbo 중단 · --yes 시 turbo 자동 생성(tmp→mv)+HF 캐시 정리 안내 · 비대화형 무--yes 중단 · --turbo-dir 분리 · SHA/크기 불일치·mflux-save 실패 시 rc=1 + trap 정리
   - download_models --preset full 실제(스텁): turbo(mflux) → omni assemble → LoRA 3종 → hf 저장소 모두 rc=0 · 실패=0
   - 설치시작.command 메뉴 5 → 4 (pty): 미리보기 · 취소 · 실제 조립(fake 스텁) → qwen-omni-q8 완성 · 기존 pty 시나리오 A~F 유지 PASS
   - 남은 캐비앳: macOS 실기(mflux 0.24.0 · 실제 14.23GB 다운로드 · 32GB 메모리)에서의 실실행은 미수행
