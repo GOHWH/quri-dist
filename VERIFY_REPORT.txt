@@ -18,19 +18,24 @@
        · 설치시작.command 메뉴 5 추가: 모델 다운로드 보조 (① --list ② --dry-run 미리보기 ③ 실제 다운로드 · hf 없으면 설치 안내만)
        · install.sh: check_models.py 모델 누락 시 대화형(--apply+tty)은 download_models.sh 실행 여부를 묻고 목록/미리보기/다운로드 후 재검사 → 다음 단계 계속 · 비대화형은 실행 한 줄 안내만
        · MODELS_GUIDE.md · download_models.sh: loras 5개 구성(약 2.0GB · Civitai 2 · HF 3) 표 · qwen-omni-q8 로컬 q8 조립 절차(원본 HF chatrlabs/Qwen-Image-2.1-Uncensored-Omni) · MANUAL 유지
+ 반영(2026-12-25 저녁 추가): qwen-omni-q8 자동 조립 · qwen-2.1-turbo-q8 mflux-save 수정 · 공개 HF LoRA 3종 자동 다운로드
+       · scripts/assemble_qwen_omni.sh 신규: qwen-2.1-turbo-q8(mflux q8) + chatrlabs omni BF16 transformer(14,230,284,680 B · SHA-256 검증 · 파일 2개만 · rev d0d74a2c…) → 임시 소스 qwen-omni-src → mflux-save --base-model qwen-image-2.1 --quantize 8 → 구조 검증 → 원자적 mv · 임시폴더 정리 · 이미 있으면 건너뜀 · turbo raw 판별 · --dry-run/--skip-turbo/--yes/--turbo-dir
+       · download_models.sh: qwen-2.1-turbo-q8 은 hf raw 다운로드 대신 mflux-save --model qwen-image-2.1-turbo --quantize 8 로 생성(mflux==0.24.0 안내 · 없으면 명령 출력 후 건너뜀) · qwen-omni-q8 은 assemble_qwen_omni.sh 호출 · 공개 HF LoRA 3종은 해당 파일 1개만 rev 고정·SHA-256 검증·rename(2종)·이미 있으면 스킵 · Civitai 2종은 [수동] 유지
+       · 설치시작.command 메뉴 5 하위 `4) qwen-omni-q8 자동 조립 (미리보기 / 실행)` 추가([0-4] · 기존 1~3 그대로) · install.sh · 설치시작.command 의 hf 탐지에 mflux 도구 bin 포함
+       · verify.sh 필수 파일 목록에 scripts/assemble_qwen_omni.sh 추가 · MODELS_GUIDE.md · README.md · CHANGELOG.md 갱신
  검증일: 2026-12-25 (KST) · 검증 환경: 격리된 Linux x86_64 워크스페이스 샌드박스
    (사용자 맥미니 · 라이브 oMLX/Open WebUI · 라이브 DB · 서비스는 일절 건드리지 않음)
    모의 DB: 빈 Open WebUI 스키마(user/function/tool/model/config) 합성 + 모조 HTTP 엔드포인트(:3000/:8000/:8766/:8001)
 
 ────────────────────────────────────────────────────────────────
-[1] 셸 문법 검사 (bash -n) & 실행 권한                      PASS 11/11
-  - scripts/: download_models.sh · install.sh · secret_and_privacy_scan.sh · verify.sh (4개, 755)
+[1] 셸 문법 검사 (bash -n) & 실행 권한                      PASS 12/12
+  - scripts/: assemble_qwen_omni.sh · download_models.sh · install.sh · secret_and_privacy_scan.sh · verify.sh (5개, 755)
   - templates/: run_ltx_25.sh · run_ltx_10eros.sh · unload_omlx_all.sh · upscale_image.sh · upscale_video.sh · run-mcpo.sh (6개, 755)
   - 설치시작.command (755)
 [2] Python 컴파일 (py_compile)                              PASS 28/28
   - templates/*.py + scripts/*.py (28개) 전부 OK
 [3] 개인정보·비밀값 스캔 (secret_and_privacy_scan.sh)       PASS 0 hits
-  - files_scanned=54 · forbidden_literals=25 → 0건
+  - files_scanned=55 · forbidden_literals=25 → 0건
   - 추가 grep(금지 목록과 같은 계열의 개인어·계정·호스트·사설 IP·테일넷 도메인 등) 0건
   - 시크릿 정규식(sk-·ghp_·github_pat_·AIza·xox·Bearer·PRIVATE KEY·텔레그램 토큰) 0건
 [4] 도구 16개 · 2단계 설정 정합성
@@ -48,19 +53,19 @@
   - 잘못된 --extras(bogus_tool / 번호 7) → exit 2 ERROR
   - 렌더된 system_prompt.md: 권한·활성 도구(10/16 또는 16/16) 문구 정상 · 플레이스홀더 0
 [6] 격리 모의 설치 (빈 합성 DB + --apply + verify.sh)        PASS
-  - --extras none                : install rc=0 · verify PASS=156 WARN=1 FAIL=0 · 활성 10/16
+  - --extras none                : install rc=0 · verify PASS=159 WARN=1 FAIL=0 · 활성 10/16
       내장 활성 8/14 · 로컬 서버 2/2 · toolIds 10/16 · always_loaded 11
       find_ui_coord · server:cua-driver · server:qwen-local-tools(enable=true) · personal_search ON · 선택 확장 6개 is_active=0
-  - --extras image_gen,video_gen : install rc=0 · verify PASS=156 WARN=1 FAIL=0 · 활성 12/16
+  - --extras image_gen,video_gen : install rc=0 · verify PASS=159 WARN=1 FAIL=0 · 활성 12/16
       내장 활성 10/14 · 로컬 서버 2/2 · toolIds 12/16 · always_loaded 11
-  - --extras all                 : install rc=0 · verify PASS=156 WARN=1 FAIL=0 · 활성 16/16
+  - --extras all                 : install rc=0 · verify PASS=159 WARN=1 FAIL=0 · 활성 16/16
       내장 활성 14/14 · 로컬 서버 2/2 · toolIds 16/16 · always_loaded 12(run_python 포함)
-  - --extras 1,4 (체크리스트 번호): image_gen,video_gen 으로 정규화 확인 · 활성 12/16 · PASS=156 WARN=1 FAIL=0
+  - --extras 1,4 (체크리스트 번호): image_gen,video_gen 으로 정규화 확인 · 활성 12/16 · PASS=159 WARN=1 FAIL=0
   - WARN=1 은 샌드박스에 모델 파일이 없어서 나오는 '모델 프리셋 일부 누락' 경고뿐(FAIL 아님)
   - 공통 확인: user.settings ui.collapseIntermediateSteps=true · 로컬 MCP 서버 2개 enable=true · secrets.env 600 · 렌더 파일 플레이스홀더 0
-[7] 팩 자체 검증 (verify.sh --pack-only)                     PASS=101 WARN=0 FAIL=0
-  - 파일 구성 · bash -n 11 · 실행권한 · compile 28 · 스캔 1(files 54, 0 hits) · SHA256SUMS 50개 일치
-[8] SHA256SUMS.txt                                          PASS 50/50  (팩 파일 52개 - SHA256SUMS · VERIFY_REPORT)
+[7] 팩 자체 검증 (verify.sh --pack-only)                     PASS=104 WARN=0 FAIL=0
+  - 파일 구성 · bash -n 12 · 실행권한 · compile 28 · 스캔 1(files 55, 0 hits) · SHA256SUMS 51개 일치
+[8] SHA256SUMS.txt                                          PASS 51/51  (팩 파일 53개 - SHA256SUMS · VERIFY_REPORT)
 [9] 모델 다운로드 보조 메뉴 · install.sh 연동 (pty 격리 모의)   PASS
   - 설치시작.command: 메뉴 [0-5] 표시 · 잘못된 번호 거부 · 5번 → ① --list(모델 목록·[수동] 안내) ② --dry-run 미리보기(프리셋·저장 폴더 기본값)
       ③ hf 없음 → 설치 안내만 출력하고 실패 처리 없음 · 잘못된 하위 입력 거부 · 0 뒤로가기 · 0 종료
@@ -71,6 +76,14 @@
       · y → 2(--dry-run 미리보기 [DRY-RUN] hf download) → 3(hf 없음 설치 안내) → 잘못된 입력(9) 거부 → 0 → 설치 계속 (rc=0)
       · y → 3(가짜 hf 로 실제 다운로드 · 다른 저장 폴더) → check_models.py 재실행 → 검사·심링크 대상에 폴더 추가 → 설치 계속 (rc=0)
   - install.sh 비대화형(--dry-run --non-interactive · non-tty): 멈추지 않고 `bash scripts/download_models.sh --preset <preset> --dest "<경로>"` 한 줄 출력 · --yes 별칭 동일 동작
-  - 기존 격리 모의 설치 4종(--extras none/image_gen,video_gen/all/1,4) PASS=156 WARN=1 FAIL=0 유지
- 결론: 2단계 설정(기본 코어 10 + 선택 확장 6) 개편 + 모델 다운로드 보조 메뉴·install.sh 연동 + 고정 모델 설명 줄 + 상태창 안내 반영 · 모든 검증 통과
+  - 기존 격리 모의 설치 4종(--extras none/image_gen,video_gen/all/1,4) PASS=159 WARN=1 FAIL=0 유지
+[10] qwen-omni-q8 자동 조립 · 공개 HF LoRA 3종 자동 다운로드 (가짜 hf/mflux-save/shasum/stat 스텁 격리 테스트)   PASS 24/24
+  - download_models.sh --list / --preset standard --dry-run / --preset full --dry-run: LoRA 3종 repo·원본 파일명·rev·local-dir 정확 출력 · [수동] Civitai 2종 · mflux-save turbo · assemble 미리보기 · dry-run 은 아무것도 만들지 않음
+  - standard 실제(가짜 스텁): LoRA 3종 각 파일 1개씩만 rev 고정 다운로드 · retro/fantasy 로컬 이름 rename · SHA-256 검증 · 재실행 시 기존 파일 스킵(hf 재호출 없음) · 잘못된 SHA/크기 실패 처리 · tmp 폴더 정리
+  - assemble_qwen_omni.sh --dry-run: hf 2파일·rev·ln -sfn·mflux-save(--base-model qwen-image-2.1 --quantize 8)·mv 명령 그대로 출력 · 도구 미설치 시 uv tool install "mflux==0.24.0" 안내 후 exit 0 · $(uv tool dir)/mflux/bin 탐색
+  - assemble 실실행 시뮬레이션: 임시 소스 basename qwen-omni-src · 심링크 4개·config·가중치 심링크 · 임시 출력 → 검증 → 원자적 mv · 임시폴더 정리 · mflux_model.json model_name=qwen-omni-src · 이미 완성본 있으면 스킵 · 불완전 기존 폴더 보존(중단) · HF raw turbo 판별 중단 · --skip-turbo 중단 · --yes 시 turbo 자동 생성(tmp→mv)+HF 캐시 정리 안내 · 비대화형 무--yes 중단 · --turbo-dir 분리 · SHA/크기 불일치·mflux-save 실패 시 rc=1 + trap 정리
+  - download_models --preset full 실제(스텁): turbo(mflux) → omni assemble → LoRA 3종 → hf 저장소 모두 rc=0 · 실패=0
+  - 설치시작.command 메뉴 5 → 4 (pty): 미리보기 · 취소 · 실제 조립(fake 스텁) → qwen-omni-q8 완성 · 기존 pty 시나리오 A~F 유지 PASS
+  - 남은 캐비앳: macOS 실기(mflux 0.24.0 · 실제 14.23GB 다운로드 · 32GB 메모리)에서의 실실행은 미수행
+ 결론: 2단계 설정(기본 코어 10 + 선택 확장 6) 개편 + 모델 다운로드 보조 메뉴·install.sh 연동 + 고정 모델 설명 줄 + 상태창 안내 + qwen-omni-q8 자동 조립/공개 HF LoRA 3종 자동 다운로드 반영 · 모든 검증 통과
 ================================================================

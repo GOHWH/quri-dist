@@ -295,6 +295,17 @@ FIRST_MODEL_ROOT="${FIRST_MODEL_ROOT/#\~/$HOME}"
 DOWNLOAD_HELPER="$SCRIPT_DIR/download_models.sh"
 MODEL_DOWNLOAD_RAN=0
 
+# hf CLI 사용 가능 여부 (PATH · mflux 도구 bin · ~/.local/bin)
+hf_cli_available() {
+  command -v hf >/dev/null 2>&1 && return 0
+  command -v huggingface-cli >/dev/null 2>&1 && return 0
+  local uvdir=""
+  if command -v uv >/dev/null 2>&1; then uvdir="$(uv tool dir 2>/dev/null | head -1 || true)"; fi
+  if [[ -n "$uvdir" && ( -x "$uvdir/mflux/bin/hf" || -x "$uvdir/mflux/bin/huggingface-cli" ) ]]; then return 0; fi
+  [[ -x "$HOME/.local/bin/hf" || -x "$HOME/.local/bin/huggingface-cli" ]] && return 0
+  return 1
+}
+
 run_model_check() {
   set +e
   python3 "$SCRIPT_DIR/check_models.py" --preset "$MODEL_PRESET" "${CHECK_ARGS[@]}"
@@ -355,7 +366,8 @@ model_download_menu() {
         rc=$?
         set -e
         if [[ "$rc" -eq 0 ]]; then
-          echo "    [수동] 표시된 모델은 공개 배포가 없어 직접 확보·변환이 필요합니다."
+          echo "    [수동] 표시된 모델(Civitai LoRA 2종)은 직접 링크가 없어 수동 확보가 필요합니다."
+          echo "    qwen-2.1-turbo-q8 은 mflux-save 자동 생성, qwen-omni-q8 은 assemble_qwen_omni.sh 자동 조립입니다."
         else
           echo "    WARN: 모델 목록 출력이 종료 코드 $rc 로 끝났습니다(위 메시지 확인)."
         fi
@@ -373,17 +385,18 @@ model_download_menu() {
         fi
         ;;
       3)
-        if ! command -v hf >/dev/null 2>&1 && ! command -v huggingface-cli >/dev/null 2>&1; then
+        if ! hf_cli_available; then
           echo
           echo "    Hugging Face CLI(hf 또는 huggingface-cli)가 아직 설치되어 있지 않습니다."
           echo "    설치 안내 (하나만 하면 됩니다):"
+          echo "      · mflux 동봉: uv tool install \"mflux==0.24.0\"  (mflux-save · hf 가 함께 설치됨)"
           echo "      · uv:    uv tool install huggingface_hub   (또는 pipx install huggingface_hub)"
           echo "      · pip:   python3 -m pip install -U 'huggingface_hub[cli]'"
           echo "      · brew:  brew install huggingface_hub"
           echo "      확인:    hf --version   (또는 huggingface-cli --version)"
           echo "      참고:    https://huggingface.co/docs/huggingface_hub/guides/cli"
           echo "    지금은 건너뛰고 나중에 이 메뉴를 다시 실행해도 됩니다."
-          echo "    [수동] 표시된 모델은 공개 배포가 없어 직접 확보·변환이 필요합니다."
+          echo "    [수동] 표시된 모델(Civitai LoRA 2종)은 직접 링크가 없어 수동 확보가 필요합니다."
         else
           ask_dl_preset_dest
           echo "    프리셋=$DL_PRESET · 대상=$DL_DEST"

@@ -24,7 +24,7 @@ echo "== Quri verify ($([[ $PACK_ONLY -eq 1 ]] && echo 'pack-only' || echo 'full
 # 1) 필수 파일
 echo "-- 1. 팩 구성"
 for rel in README.md MODELS_GUIDE.md 설치시작.command \
-  scripts/install.sh scripts/download_models.sh scripts/check_models.py \
+  scripts/install.sh scripts/download_models.sh scripts/assemble_qwen_omni.sh scripts/check_models.py \
   scripts/register_owui.py scripts/verify.sh scripts/secret_and_privacy_scan.sh \
   templates/smart_router_v3_pipe.py templates/model_switcher.py templates/glimmer_bridge.py \
   templates/find_ui_coord_tool.py templates/holo2_worker.py templates/cua_image_window_filter.py \

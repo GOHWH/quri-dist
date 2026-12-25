@@ -22,6 +22,17 @@ wait_enter() {
   read -r -p "엔터를 누르면 메뉴로 돌아갑니다..." _ || true
 }
 
+# hf CLI 사용 가능 여부 (PATH · mflux 도구 bin · ~/.local/bin)
+hf_cli_available() {
+  command -v hf >/dev/null 2>&1 && return 0
+  command -v huggingface-cli >/dev/null 2>&1 && return 0
+  local uvdir=""
+  if command -v uv >/dev/null 2>&1; then uvdir="$(uv tool dir 2>/dev/null | head -1 || true)"; fi
+  if [[ -n "$uvdir" && ( -x "$uvdir/mflux/bin/hf" || -x "$uvdir/mflux/bin/huggingface-cli" ) ]]; then return 0; fi
+  [[ -x "$HOME/.local/bin/hf" || -x "$HOME/.local/bin/huggingface-cli" ]] && return 0
+  return 1
+}
+
 while true; do
   echo
   echo "=============================================================="
@@ -160,9 +171,10 @@ while true; do
         echo "  1) 모델 목록·용량 보기 (--list)"
         echo "  2) 다운로드 명령 미리보기 (--dry-run)"
         echo "  3) 실제 다운로드 받기 (--preset · --dest)"
+        echo "  4) qwen-omni-q8 자동 조립 (미리보기 / 실행)"
         echo "  0) 뒤로가기"
         echo
-        if ! read -r -p "번호를 선택하세요 [0-3]: " dl_sub; then
+        if ! read -r -p "번호를 선택하세요 [0-4]: " dl_sub; then
           exit 0
         fi
         case "$dl_sub" in
@@ -198,10 +210,11 @@ while true; do
             wait_enter
             ;;
           3)
-            if ! command -v hf >/dev/null 2>&1 && ! command -v huggingface-cli >/dev/null 2>&1; then
+            if ! hf_cli_available; then
               echo
               echo "✖ Hugging Face CLI(hf 또는 huggingface-cli)가 아직 설치되어 있지 않습니다."
               echo "   설치 안내 (하나만 하면 됩니다):"
+              echo "     · mflux 동봉: uv tool install \"mflux==0.24.0\"  (mflux-save · hf 가 함께 설치됨)"
               echo "     · uv 사용:   uv tool install huggingface_hub   (또는 pipx install huggingface_hub)"
               echo "     · pip 사용:  python3 -m pip install -U 'huggingface_hub[cli]'"
               echo "     · Homebrew:  brew install huggingface_hub"
@@ -246,11 +259,55 @@ while true; do
                 ;;
             esac
             ;;
+          4)
+            echo
+            echo "▶ qwen-omni-q8 자동 조립 — scripts/assemble_qwen_omni.sh"
+            echo "   · 입력: qwen-2.1-turbo-q8 (mflux q8 저장본) + chatrlabs omni BF16 transformer 14.23GB"
+            echo "   · 결과: qwen-omni-q8 (약 17.79GB) · mflux==0.24.0 필요 · 32GB 통합 메모리 주의"
+            read -r -p "   모델 루트 폴더 [기본: $HOME/models]: " asm_dir || true
+            [[ -z "$asm_dir" ]] && asm_dir="$HOME/models"
+            echo "   1) 미리보기 (--dry-run · 아무것도 만들거나 받지 않음)"
+            echo "   2) 실제 조립 실행"
+            read -r -p "   선택 [1/2 · 기본 1]: " asm_sub || true
+            case "$asm_sub" in
+              2)
+                echo "   용량 참고: turbo 가 있으면 약 49.8GB, turbo 까지 처음이면 약 82.3GB 여유 필요"
+                read -r -p "   지금 조립할까요? (y/N): " asm_yn || true
+                case "$asm_yn" in
+                  y|Y|yes|YES)
+                    bash "$PACK_DIR/scripts/assemble_qwen_omni.sh" --model-dir "$asm_dir"
+                    rc=$?
+                    echo
+                    if [[ $rc -eq 0 ]]; then
+                      echo "✔ assemble_qwen_omni.sh 종료 코드 0 (완료·건너뜀·도구 안내 포함 — 위 메시지를 확인하세요)."
+                    else
+                      echo "✖ assemble_qwen_omni.sh 가 종료 코드 $rc 로 끝났습니다. 위 메시지를 확인하세요."
+                    fi
+                    wait_enter
+                    ;;
+                  *)
+                    echo "취소했습니다. 아무것도 조립하지 않았습니다."
+                    ;;
+                esac
+                ;;
+              *)
+                bash "$PACK_DIR/scripts/assemble_qwen_omni.sh" --model-dir "$asm_dir" --dry-run
+                rc=$?
+                echo
+                if [[ $rc -eq 0 ]]; then
+                  echo "✔ 미리보기 완료 (아무것도 만들거나 받지 않았습니다). 실행하려면 4번 → 2번을 선택하세요."
+                else
+                  echo "✖ 미리보기가 종료 코드 $rc 로 끝났습니다. 위 메시지를 확인하세요."
+                fi
+                wait_enter
+                ;;
+            esac
+            ;;
           0|"")
             break
             ;;
           *)
-            echo "잘못된 선택입니다. 0~3 중에서 입력해 주세요."
+            echo "잘못된 선택입니다. 0~4 중에서 입력해 주세요."
             ;;
         esac
       done

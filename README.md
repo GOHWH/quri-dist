@@ -55,10 +55,11 @@
 ## 1. 한눈에 보는 설치 순서 (4단계)
 
 > **가장 쉬운 방법 (macOS 더블클릭):** Finder에서 이 폴더의 **`설치시작.command`** 를 더블클릭하면 한국어 메뉴가 열립니다.
-> `1` 미리 점검만(추천) · `2` 실제 설치 진행 · `3` 모델 폴더만 점검 · `4` 도구 16개 구성·2단계 설정 안내 · `5` 모델 다운로드 보조(목록 / 미리보기 / 받기) · `0` 종료.
+> `1` 미리 점검만(추천) · `2` 실제 설치 진행 · `3` 모델 폴더만 점검 · `4` 도구 16개 구성·2단계 설정 안내 · `5` 모델 다운로드 보조(목록 / 미리보기 / 받기 / qwen-omni-q8 자동 조립) · `0` 종료.
 > **처음 열 때 macOS 보안 경고가 뜨면 `설치시작.command` 우클릭 → 열기** 를 한 번만 해 주세요.
 
 1. **모델 받기** — `MODELS_GUIDE.md` 의 프리셋(`lite` / `standard` / `full`)을 보고 모델을 내려받습니다. (`scripts/download_models.sh` 는 선택형 보조 — `설치시작.command` 5번 메뉴, 또는 모델이 누락된 채 `install.sh --apply` 대화형이 진행되면 그 자리에서 실행 여부를 묻습니다.)
+   - **자동 처리**: ① `qwen-2.1-turbo-q8` 은 HF 원본 raw 대신 `mflux-save`(mflux==0.24.0)로 q8 저장본을 직접 생성, ② `qwen-omni-q8` 은 `scripts/assemble_qwen_omni.sh` 가 자동 조립(`설치시작.command` → `5` → `4` 에서 미리보기/실행), ③ 공개 HF LoRA 3종은 파일 1개씩만 revision 고정·SHA-256 검증으로 받아 2종은 이름을 바꿔 저장합니다. Civitai LoRA 2종만 `[수동]`입니다.
 2. **마법사 실행** — 팩 폴더에서 먼저 안전한 모의 실행으로 확인한 뒤 실제 반영합니다.
    ```bash
    cd quri-dist-20261225
@@ -116,7 +117,8 @@ quri-dist-20261225/
 ├── scripts/
 │   ├── install.sh                ← 대화형 설치 마법사 (--dry-run 기본 / --apply 반영)
 │   ├── check_models.py           ← 프리셋별 모델 존재·최소 크기 검증 (읽기 전용)
-│   ├── download_models.sh        ← 프리셋별 HF 다운로드 보조 (--list / --dry-run)
+│   ├── download_models.sh        ← 프리셋별 HF 다운로드 보조 (--list / --dry-run · mflux-save turbo · 자동 조립 호출 · 공개 LoRA 3종 자동)
+│   ├── assemble_qwen_omni.sh     ← qwen-omni-q8 자동 조립 (mflux 0.24.0 mflux-save 8bit · --model-dir/--dry-run/--yes)
 │   ├── register_owui.py          ← 클린 시드 → Open WebUI DB 등록 (백업·무결성 검사 · 2단계 설정: 기본 코어 10 + 선택 확장 --extras)
 │   ├── verify.sh                 ← 설치 후 헬스 체크 (--pack-only 지원 · 내장 14/로컬 서버 2/함수 3 카운트 검증)
 │   └── secret_and_privacy_scan.sh← 개인정보·비밀값 0건 게이트
@@ -154,7 +156,7 @@ quri-dist-20261225/
 ```
 
 ### 들어가지 않는 것
-- **모델 파일** — 각자 `MODELS_GUIDE.md` 대로 받습니다.
+- **모델 파일** — 각자 `MODELS_GUIDE.md` 대로 받습니다(`download_models.sh` / `설치시작.command` 5번 메뉴로 `qwen-2.1-turbo-q8` mflux-save 생성 · `qwen-omni-q8` 자동 조립 · 공개 HF LoRA 3종 자동 다운로드 가능).
 - **개인 정보 · 계정 · 실제 키** — 관리자 계정, 대화 기록, 기억, 지식 문서, 프로필 사진, 개인 경로·IP·호스트명, 비밀번호/토큰/SSH 키 전부 없음.
 - **개인 DB 복제** — `register_owui.py` 는 함수 3종 · 내장 도구 14종 · 로컬 서버 연결 2종 · 모델 행 15개(표시 1 + 숨김 14) · 설정만 깨끗한 시드에서 upsert 합니다.
 - **외부 PC 원격 제어 도구** — 이 팩에는 넣지 않았습니다 (팩 전체 0건).
@@ -270,7 +272,7 @@ python3 scripts/check_models.py --preset full --model-dir ~/models --model-dir /
 ```
 
 **Q. 다운로드가 길거나 용량이 큽니다.**
-A. `lite` 부터 시작해도 대화·코딩·좌표 찾기는 동작합니다. `download_models.sh --dry-run` 으로 명령만 먼저 확인하세요. 공개 배포가 없는 모델은 `[수동]` 으로 표시됩니다. `설치시작.command` 5번 메뉴(모델 다운로드 보조)나 `install.sh --apply` 대화형의 안내에서도 목록·미리보기·받기를 고를 수 있고, `hf` / `huggingface-cli` 가 없으면 설치 안내만 출력하고 건너뜁니다. 비대화형(`--dry-run` · `--non-interactive`)은 멈추지 않고 실행할 한 줄만 안내합니다.
+A. `lite` 부터 시작해도 대화·코딩·좌표 찾기는 동작합니다. `download_models.sh --dry-run` 으로 명령만 먼저 확인하세요. 공개 배포가 없거나 수동 확보가 필요한 모델(Civitai LoRA 2종)은 `[수동]` 으로 표시됩니다. `qwen-2.1-turbo-q8` 은 `mflux-save`(mflux==0.24.0)로 자동 생성하고, `qwen-omni-q8` 은 `assemble_qwen_omni.sh` 가 자동 조립하며(공개 HF LoRA 3종도 자동 다운로드), `설치시작.command` 5번 메뉴(모델 다운로드 보조 · 하위 `4` qwen-omni-q8 자동 조립)나 `install.sh --apply` 대화형의 안내에서도 목록·미리보기·받기를 고를 수 있습니다. `hf` / `huggingface-cli`(mflux 도구 bin 포함)가 없으면 설치 안내만 출력하고 건너뜁니다. 비대화형(`--dry-run` · `--non-interactive`)은 멈추지 않고 실행할 한 줄만 안내합니다.
 
 **Q. 포트가 이미 사용 중이라고 나옵니다.**
 A. `--port-owui 3001` 처럼 빈 포트를 지정하거나, 충돌 서비스를 멈추고 다시 실행하세요. DRY-RUN 에서는 대체 후보만 안내합니다.

@@ -196,6 +196,23 @@
 - `MODELS_GUIDE.md` · `download_models.sh`: `qwen-omni-q8` 은 `MANUAL` 유지 + 로컬 조립 절차 요약(원본 HF `chatrlabs/Qwen-Image-2.1-Uncensored-Omni` BF16 transformer + `qwen-2.1-turbo-q8` text encoder/VAE → 로컬 q8), `loras` 는 5개 구성(Civitai 2 · HF 3) 표와 약 2.0GB 안내(기존 1.78GB 는 병기). `check_models.py` 기준값(최소 파일 수·용량)은 그대로.
 - 파일 수 52개, 압축(`quri-dist-20261225.tar.gz`) 254,884 B, SHA-256 `b6c219ed1d29962194f2ec2840baa4605aec43e98667a861fa7f945d63299ca2` (tar 소유자 `root/wheel` · Release `v2026.12.25` 첨부와 동일).
 
+### 배포팩 7판 개편 — qwen-omni-q8 자동 조립 · qwen-2.1-turbo-q8 mflux-save 수정 · 공개 HF LoRA 3종 자동 다운로드
+- **`scripts/assemble_qwen_omni.sh` 신규** — `qwen-omni-q8` 로컬 q8 자동 조립(실측 원문 그대로 재현)
+  - 입력: `qwen-2.1-turbo-q8`(mflux 0.24.0 q8 저장본)의 `processor`·`scheduler`·`text_encoder`·`vae`·`model_index.json` + HF `chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized` 의 `qwen-image-2.1-step90000-BF16/diffusion_pytorch_model.safetensors`(14,230,284,680 B · sha256 `97b3ad25796fc4b7d5e2572ffb3bd8560e3c343d79623e2711fabe9ebcf3cfe3`) 와 `config.json` — 정확히 파일 2개만(rev `d0d74a2c0c902631e0865fc589d8ee4a6d52231a`, 리포 전체 187GB 금지) 다운로드 후 크기·SHA-256 검증.
+  - 임시 소스 basename `qwen-omni-src` 고정(심링크 4개 + `model_index.json` 복사 + transformer config·가중치 심링크) → `mflux-save --model "$SRC" --base-model qwen-image-2.1 --quantize 8 --path "<tmp>"` → `transformer/0..3.safetensors` + `model.safetensors.index.json` + `.safetensors` 10개 + `quantization_level "8"` 검증 → `mv` 로 원자적 교체 → 임시폴더(`qwen-omni-src`·`qwen-omni-dl`·`.qwen-omni-q8.tmp`) 정리(`trap`).
+  - 옵션: `--model-dir`(기본 `~/models`) · `--turbo-dir` · `--dry-run`(명령만 출력) · `--skip-turbo` · `--yes`/`--non-interactive`. `mflux-save`·`hf` 는 PATH·`$(uv tool dir)/mflux/bin`·`~/.local/bin` 에서 탐색, 없으면 `uv tool install "mflux==0.24.0"` 안내 후 exit 0.
+  - 이미 완성된 `qwen-omni-q8` 가 있으면 건너뜀(덮어쓰기 방지) · 불완전한 기존 폴더는 보존하고 중단 · HF 원본 raw(bf16) `qwen-2.1-turbo-q8` 폴더는 조립 불가로 판별해 재생성 안내 · turbo 가 없으면 먼저 `mflux-save --model qwen-image-2.1-turbo --quantize 8` 로 생성할지 확인(`--yes` 자동, HF 캐시 32.45GB 정리 안내) · 32GB 통합 메모리 주의 안내.
+- **`qwen-2.1-turbo-q8` 수정(중요)** — `download_models.sh` 가 `Qwen/Qwen-Image-2.1-Turbo` raw 리포(32.45GB bf16)를 그대로 받아 조립 입력·런타임에 못 쓰던 문제를 고쳐, `mflux-save --model qwen-image-2.1-turbo --quantize 8 --path "<dest>/qwen-2.1-turbo-q8"` 로 q8 저장본을 생성하도록 변경(mflux==0.24.0 안내 · 없거나 `--dry-run` 이면 실행 예정 명령을 정확히 출력하고 넘어감 · 이미 있으면 건너뜀 · raw 폴더는 덮어쓰지 않고 안내).
+- **공개 HF LoRA 3종 자동 다운로드(`download_models.sh`)** — 모두 `gated:false`, revision 고정, 리포 전체 금지 · 해당 root 파일 1개씩만 `--local-dir <dest>/loras/.download-tmp` 로 받은 뒤 크기·SHA-256 검증 후 `loras/` 에 저장(이미 있고 SHA-256 일치하면 스킵). Civitai 2종(`Z_Image_NSFW_Unlocked_V1.safetensors`·`Qwen_2.1_Unlocked_V1.safetensors`)은 계속 `[수동]` 안내.
+  - `chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1` @ `a0a789472436e4b350472cbcff63d8731324d2b4` · `chatrlabs-omni-turbo-8step-fp32.safetensors` (671,148,320 B · `77e8863b…`) → 동일명
+  - `Muapi/retro-90-s-anime-style-lora-ltx-2.3` @ `0bb5535189490cf15411d55febe80065518093fe` · `retro-90-s-anime-style-lora-ltx-2.3.safetensors` (705,198,960 B · `fd3e6a2c…`) → `retro-90s-anime-ltx23.safetensors`
+  - `vrgamedevgirl84/LTX_2.3_Fantasy_Anime_Style_LoRa` @ `b4853b426fb37c7f4f0c28bf477c98a25aafeba3` · `Fantasy_Anime.safetensors` (352,679,880 B · `8e0d80a8…`) → `fantasy-anime-ltx23.safetensors`
+- **`download_models.sh --preset full`** 가 `qwen-omni-q8` 에서 `assemble_qwen_omni.sh` 를 실제 호출(`--dry-run` 이면 조립 미리보기 그대로 출력) · `--list`/`--dry-run` 에 mflux·assemble·LoRA 3종 상세 표시.
+- **`설치시작.command` 메뉴 5** 하위에 `4) qwen-omni-q8 자동 조립 (미리보기 / 실행)` 추가(하위 선택 [0-4] · 기존 1~3 그대로) · `설치시작.command`·`install.sh` 의 hf 탐지에 `$(uv tool dir)/mflux/bin/hf` 포함 · `install.sh` 안내 문구 갱신.
+- `verify.sh` 필수 파일 목록에 `scripts/assemble_qwen_omni.sh` 추가 · `MODELS_GUIDE.md`(LoRA 3종 rev·파일명·크기·sha256·rename 표 · turbo raw 주의 · qwen-omni-q8 자동 조립 절차) · `README.md` · `CHANGELOG.md` 갱신.
+- 검증: `verify.sh --pack-only` **104/104**(PASS=104 WARN=0 FAIL=0) · `SHA256SUMS.txt` **51/51** · `bash -n` 12/12 · `py_compile` 28/28 · 개인정보·비밀값 스캔 0 hits(파일 55개) · 가짜 `hf`·`mflux-save`·`shasum`·`stat` 스텁 격리 테스트 **24 checks PASS**(dry-run·LoRA 3종 정확 파일/rev/rename/skip/실패 처리·조립 원자적 교체·임시 정리·스킵·raw 판별·turbo 자동 생성·실패 정리) · `설치시작.command` 메뉴 5→4 pty PASS · 기존 `install.sh` 격리 모의 설치 4종 PASS=159 WARN=1 FAIL=0 · 남은 캐비앳: macOS 실기(mflux 0.24.0·실제 14.23GB) 실실행 미수행.
+- 파일 수 53개, 압축(`quri-dist-20261225.tar.gz`) 266,776 B, SHA-256 `1aa3fb2f7a0826a83ae6bee1af2a5dd8f05ffcfdc022ed03a0130b172938ccdb` (tar 소유자 `root/wheel` · Release `v2026.12.25` 첨부 교체).
+
 ---
 
 ## 버전 요약
@@ -207,4 +224,4 @@
 | `koharu_translate` 도구 | v1.0.0 → v1.0.1 → v1.0.2 → **v1.0.3** |
 | `personal_search` 도구 | v1.0.0 → **v1.1.0** |
 | 메모리 가드 | 3계층(pinned_rules Tier1 + 스냅샷 Tier2 + 해시 가드) |
-| 배포팩(`quri-dist`) | 초판 → `설치시작.command` → 14/14 완전체 → v1.5.3 → v3.1.2/3.1.3 → 6판 → 7판(2026-12-25) → **7판 개편(2단계 설정: 기본 코어 10 + 선택 확장 6)** → 모델 다운로드 보조 메뉴·install.sh 연동 |
+| 배포팩(`quri-dist`) | 초판 → `설치시작.command` → 14/14 완전체 → v1.5.3 → v3.1.2/3.1.3 → 6판 → 7판(2026-12-25) → **7판 개편(2단계 설정: 기본 코어 10 + 선택 확장 6)** → 모델 다운로드 보조 메뉴·install.sh 연동 → qwen-omni-q8 자동 조립·공개 HF LoRA 3종 자동 다운로드 |
