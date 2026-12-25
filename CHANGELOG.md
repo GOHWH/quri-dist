@@ -1,0 +1,186 @@
+# CHANGELOG — Quri Local AI Stack
+
+`quri-dist` 배포팩이 다루는 로컬 AI 스택(**Quri: Open WebUI + oMLX + MLX 모델**)이 어떻게 바뀌어 왔는지 **시간순**으로 정리한 공개용 변경 이력입니다.
+내부 운영 메모(공유 메모)와 작업 기록에서 사적 내용·계정·경로·비밀값을 모두 걷어내고 기술적 변화만 남겼습니다. 버전 번호는 각 구성 요소(Filter · Pipe · 도구)의 자체 버전입니다.
+
+---
+
+## 2026-12-16 (수) — Apple Silicon 맥미니 도착, 첫 로컬 스택
+
+- Apple Silicon **Mac mini (M6 · 32GB)** 에 로컬 LLM 스택 구축 시작.
+- **oMLX** 백엔드 + MLX 4-bit 모델 **Qwen4 35B A3B**(Splash 4-bit) + **DFlash2** 드래프터 세팅.
+- **Open WebUI 0.14.0** 을 oMLX(`127.0.0.1:8000`)에 연결하고 `:3000` 서비스 + Tailnet Serve로 모바일 접속 경로 구성.
+- 첫 페르소나 · 지식 · 기억(account memory) 세팅.
+
+## 2026-12-17 ~ 12-18 — Open WebUI 정리
+
+- Open WebUI 후속 질문·자동완성·프롬프트 제안 끔.
+- 이미지 도구 방향을 **Qwen-Image-2.1** 계열로 확정.
+- 프롬프트 · 기억 다이어트: 기억 14개 → 7개, 호칭 · 말투 규칙 정리.
+
+## 2026-12-21 (월) — 이름 'Quri', 도구 개방, 설치팩 구상 시작
+
+- 로컬 AI 이름을 **Quri(큐리)** 로 확정.
+- **Supertonic TTS** `F1` 설정: `speed 1.04`, `pitch_ratio 1.09`, `total_steps 10`, `silence_duration 0.28`.
+- '중요한 결정은 먼저 묻기' 기준 도입, `run_shell` 개방(감사 로그 `qwen-emergency.log`).
+- 이미지 생성 · 편집 도구의 프롬프트 · 경계 규칙 개선.
+- **복원/배포 설치팩 컨셉** 정리:
+  - 권한 3단계(1 최소 / 2 중간 추천 / 3 파워), 공통 하드 차단선(sudo · 디스크 파괴 · 자격증명 접근).
+  - 설치 시 호칭 · 사용자 입력을 받고, 개인 정보 · 토큰 · 채팅 기록은 팩에서 제외.
+  - 화면 기록 · 손쉬운 사용 권한 · Tailnet 첫 등록은 보안상 복제하지 않고 마법사에서 승인.
+
+## 2026-12-22 (화) — 외장 SSD와 서브 모델
+
+- **oMLX 설정 정리**
+  - `temperature` 0.75 → **0.4** 로 Open WebUI 값과 통일.
+  - `hide_helper_models: true` — DFlash2 드래프터를 `/v1/models` 목록에서 숨김(기능은 유지).
+  - `idle_timeout_seconds: 900 → null`(유휴 언로드 해제).
+  - `~/.omlx/cache` KV 디스크 캐시 34GB 비움.
+- **과추론 테스트 결론**: `reasoning_effort` · `presence_penalty` · `repetition_penalty` 조정은 효과 없음 → `thinking_budget 4096` 컷 상시 적용, 강화 프롬프트 제거.
+- **1TB 외장 SSD(AI_SSD)** 세팅 · 모델 다운로드(총 ~96GB)
+  - `Muse-Glimmer-1.5-30B-Uncensored-MLX-4bit` (19.54GB, 1M 컨텍스트 · 비전 타워 포함)
+  - `Muse-Glimmer-1.5-30B-DFlash2-MLX-4bit` 드래프터 (1.71GB)
+  - `LTX-2.3-10Eros-MLX-q8` (66.90GB) · `gemma-3-12b-it-4bit` 텍스트 인코더 (8.07GB) · `ltx-2-mlx 0.18.0`
+  - ffmpeg / ffprobe 9.1 (macOS arm64 정적 빌드) 설치, `ltx-2-mlx-venv`(Python 3.11.18) 구성.
+- **영상 래퍼 `run_ltx_10eros.sh`**: 768×512 · **5+4(9.04초)** · 예산 16GB 기본값.
+- **야간 기억 정리** `consolidate_memory.py` — 매일 04:10 실행, DB 백업 → LLM 정리 → JSON 검증 → 트랜잭션 반영 → 벡터 재색인, 되돌리기 `restore_memory.py`.
+- **Open WebUI 도구 안전 규칙**: 수정 전 DB 백업 → `compile()`+`import`+`class Tools` 선검사 → 저장 후 `is_active=1` 확인. 원클릭 복구 `recover_tools.sh --check/--apply`.
+- 영상 길이 비율 실험: 4+4 → 5+3 → 5+5 → **5+4(9.04초)** 확정.
+
+## 2026-12-23 (수) — 업스케일 · 안정화 · 1TB 이전 · GUI 가드 v1.0~v1.4.1
+
+### 이미지 · 영상 도구
+- **2배 업스케일러 비교**: realesrgan-ncnn-vulkan(anime/x4plus) vs Spandrel SPAN(2종) → **`2xNomosUni_span_multijpg.pth` + fp16 + batch 4 + bt709 + unsharp/noise** 채택, 기본 자동 2배 ON.
+- 업스케일 파이프 직결(`upscale_pipe.py`): ffmpeg rawvideo 파이프 + MPS 추론 → 241프레임 **26.35초(108ms/f)**, 임시 PNG 0개, `.partial` → 원자적 rename.
+- 이미지 · 영상 자동 분기: `upscale_image.sh`(이미지 0.2~0.8초) · `upscale_video.sh`(영상) · `video_gen.upscale_video()`.
+- `video_gen` 생성 직후 자동 업스케일 기본 ON, 무질문 흐름.
+
+### 글리머 1.5 + DFlash2
+- `model_settings.json`: `dflash_enabled: true`, `dflash_draft_model`, `block_size 8`, 드래프트 재양자화 off.
+- `ask_glimmer` 안전 구조: **QURI 언로드 → Glimmer 호출 → Glimmer 언로드 → QURI 재로드 확인**.
+- 실전 스모크: **43.25초 · 21.6 tok/s · DFlash2 accept 73.6% · 스왑 Δ0**.
+- `ask_glimmer` **`mode="code" | "consult"`** 추가 — `consult`는 `max_tokens 1536`, 4블록(`DIAGNOSIS`/`NEXT_STEPS`/`STOP_IF`/`UNKNOWN`), 좌표 금지, 쿨다운 120초.
+
+### 도구 · 프롬프트 · 권한
+- 도구 11개 일괄 안정화: 비동기 subprocess + 프로세스 그룹 kill, 공유 `flock`, 언로드 응답(`200/202/204/404`) 검증, `image_gen` 300초 캡, 웹/PDF/유튜브 본문 10,000자 캡, `to_thread` 적용.
+- 프롬프트 정비: 모순 5건 국소 패치 **10,880 → 11,618자** → 압축본 **7,709자(-33.6%)** → 권한 동기화 8,219자 → GUI 규칙 추가로 ~10,754자.
+- 자가수리 스크립트 `safe_patch.sh`: 원본 확인 → `.bak-YYYYMMDD-HHMMSS` → `.tmp` 수정 → venv Python `compile()`/스모크 → 원자적 `mv`, 실패 시 자동 롤백(7/7).
+- 권한 개방: `~/.open-webui` · `webui.db` 자기 접근, `gui` `launchctl`, `run_shell` 타임아웃 30 → 120초 (비밀키 · sudo · diskutil · 홈 밖 rm 차단 유지, 차단 17/17).
+- 매 턴 기억 프리로드 끔(`memories.system_context.enable false`).
+
+### 라우팅 1차 실측 (LiveCodeBench 50문제 · seed 20261223)
+- **v1 자발 라우팅**: `33/50 (66.0%)`, Hard 글리머 등판 5/5 vs 직접 3/10, 총 36분 36초.
+
+### 1TB SSD 이전
+- `Fanxiang S880` 1TB를 **APFS `AI_SSD`(931GiB)** 로 포맷, 623파일 **170.97GB** 검증 이전. 내장 여유 101GiB.
+
+### 원격 GUI 안정화 — `cua_image_window` Filter v1.0.0 → v1.4.1
+> 계기: 원격 GUI 조작 중 반복 툴콜 루프 + 비대한 프롬프트(38,516토큰)로 미닫힘 툴콜이 파서에서 버려져 빈 응답으로 멈춤.
+
+- **v1.0.0** — 최신 스크린샷 2장만 유지, 이전 이미지는 `[이전 스크린샷 생략됨]`으로 치환 (`16/16`).
+- **v1.1.0** — `[LOOP-GUARD]`: 동일 호출 2회 + `effect not verified`/동일 `ui_tree_revision` + 이미지 해시 동일 시 경고 주입 (`22/22`).
+- **v1.2.0** — `[CRD-SHORTCUT-GUARD]`: 원격 데스크톱 창 `(pid, window_id)` 판별 후 수정자 단축키 1회차 즉시 경고 (`34/34`).
+- **v1.3.0** — 셸 루프 차단판.
+- **v1.4.0** — `glimmer_bridge.py` 서버 직접 자문 · `[SSH-PREFLIGHT]` · `[GLIMMER-CONSULT]` · `[HARD-STOP]`(tools 제거 + `tool_choice=none`), 91회 SSH 루프 재현에서 2회 경고 → 3회 DRY-RUN → 4회 HARD-STOP, 정상 10단계 오탐 0건 (`105/105`).
+- **v1.4.1** — 파일명 숫자 정규화(`…2/3/4.log → …<N>.log`) · `SequenceMatcher >= 0.80` 유사도 판정 (`62/62`).
+- `safe_restart_openwebui.sh`: 진행 중 채팅(`done=0`) 있으면 거부 + **5W1H 재시작 알림**(`--who/--where/--what/--how/--why/--reason`).
+- LTX 2.5(q8) 자동 분기: `512×768` · **5+4(9.04초)** · 랜덤 시드 · 첫 실측 5초 2분27초 / 9초 5분34초.
+
+## 2026-12-24 (목) — 라우팅 v1→v3 · Holo2 · 가드 v1.5.x · 컨텍스트 최적화 · 3종 팩
+
+### Holo2-4B-4bit UI grounding
+- `Holo2-4B-4bit` (3.1GB, 1080p 피크 4.4GB, ScreenSpot-Pro 57.2%) → `holo2_worker.py` + launchd, `127.0.0.1:8766`, **Idle TTL 60초** 자동 언로드.
+- 도구 **`find_ui_coord`** 로 연동(`toolIds` 15), 모델 전환 때 Holo2 선제 `/unload` 훅 6곳.
+- GT bbox **8/9**, 콜드 6.7~8.5초 / 워밍 3.3~3.9초.
+
+### 스마트 라우팅 v1 → v2 → v3 (LiveCodeBench 50문제)
+| 단계 | 방식 | 성적 | 시간 |
+|---|---|---|---|
+| v1 | 자발 라우팅(모델이 `ask_glimmer` 호출) | 33/50 (66.0%) | 36분 36초 |
+| v2 | default-to-Glimmer + `glimmer_router` Filter (결정론적) | 47/50 (94.0%), 보정 48/50 (96.0%) | 1시간 34분 05초 |
+| **v3** | **`smart_router_v3` Pipe** (sticky TTL 180초 · 180.9초 워치독 자동 복귀) | **48/50 (96.0%)**, 스왑 1회 | **38분 44초 (-58.8%)** |
+
+- v2: `glimmer_router` Filter(일상 17 · 비전 8 오탐 0, 코딩 14 누락 0), `code` 모드 `temp 0.25` · `max_tokens 12288` · `reasoning_effort low` · `timeout 600초`.
+- v3: `select_target_safe`(비전·도구·실행·일상 → Qwen4, 코딩·알고리즘 → Glimmer가 최종 응답까지 직접), `sanitize_messages_for_glimmer`, `__task__`(제목·태그)는 무스왑.
+- **v3.1.1** — compaction `30,000 → 26,000`, Holo2 선제 `/unload`, 라우터 점수화 시 `[USER-INTENT-LOCK]` strip, 압축 요약은 항상 Quri 고정 → **swap 3,311MB → 2,780MB**, 오라우팅 0건.
+- **v3.1.2** — Holo2 선제 `/unload` 타임아웃 `0.8 → 2.0초`.
+- **v3.1.3** — `__task__`가 이미지 생성 락(`.image-edit.lock`) 중 Quri를 재로드하지 않도록 `flock` 스킵.
+- UI 표시명 **`{{AI_NAME}} v3`**(= `smart_router_v3`), 설명 `Quri v3 - Qwen4 35B A3B + Muse Glimmer1.5 30B`.
+
+### `cua_image_window` Filter v1.5.0 → v1.5.6
+- **v1.5.0** — UI 접근성 트리 슬라이딩 윈도우 · 1요소 1줄 경량화 · `[USER-INTENT-LOCK]` tail 고정 · `tools.output_max_chars 12,000` · compaction 21,500/14% (`58/58`). GUI 읽기 재현 646초 → 132.2초, prefix cache 21.4 → 80.5%.
+- **v1.5.1** — 의도 판별(`intent_guard`): 6종 인용구 120자 비탐욕 마스킹 `[QUOTED]`, 부정 분리(`_NEG_*`), 4상태 **`READ_ONLY` / `DRAFT_ONLY` / `WRITE_ALLOWED` / `NEUTRAL`**, 짧은 승인 문맥(`_SHORT_CONFIRM_RE`), tail 주입 **`[READ-ONLY-GUARD]`** / **`[NO-SEND-GUARD]`** (`364/364`, 매트릭스 `17/17`, prefix-cache 불변식 `66/66`).
+- **v1.5.2** — `get_window_state` 도구 설명 끝에 `WINDOW_STATE_BOUNDARY_SENTENCE` 멱등 추가. `always_loaded` 8→10 승격 시도 → 비GUI 미션에서 원격 GUI 오호출 3건 → 기준 미달로 8 원복(필터 문구는 유지). GUI E2E 29.7초.
+- **v1.5.3** — `[SSH-PREFLIGHT]` TCP 22 실패(timeout/refused/unreachable) 시 tail에만 "원격 GUI/데스크톱 도구로 우회하지 말고 즉시 보고" 규칙 주입. `always_loaded` 8→10 재승격 (`407/407`). 비GUI 미션 GUI/CRD 0건.
+- **v1.5.4** — 4대 도구 스키마 설명 압축: `tool_get_window_state_post` 10,443→3,605자, `tool_list_windows_post` 1,911→903, `ask_glimmer` 1,824→1,248, `find_ui_coord` 1,497→1,154 (`428/428`).
+- **v1.5.5** — 메신저 긴 한글·여러 줄이 `type_text`에서 씹히는 문제 → **`pbcopy → ⌘V`** 가드 `[MESSENGER-PASTE-GUARD]` (`461/461`).
+- **v1.5.6** — `modifiers:["cmd"]` 복수형 배열 명시(단수 `modifier`는 무시됨) · 이미지 클립보드 `osascript … «class PNGf»` → `⌘V` · 권한 오류 `-1719` 대안 문구 제거.
+
+### 컨텍스트 최적화 (4단계)
+- 첫 턴 고정 prompt **13,524 → 9,386 tok (-30.6%)**, 실대화 여유 **7,976 → 20,614 (2.58×)**.
+- `max_context_window 49,152`(Qwen4 per-model override), KV **bf16**, `max_concurrent_requests 2`, compaction **26,000 / 20%**, `defer_threshold 350`, `always_loaded 12개`, `tools.output_max_chars 12,000`.
+
+### 언로드 · 모델 숨김
+- `image_edit` · `image_gen_qwen` 언로드 버그 수정: `/api/status` `loaded_models` 기준으로 실제 로드 모델 전체 언로드(fail-closed), LTX 2종 공통 헬퍼 `unload_omlx_all.sh`(755).
+- 모델 목록에서 **`{{AI_NAME}} v3` 1개만 표시**, 나머지 14개는 삭제 없이 `is_active=0` + `meta.hidden=true` 로 숨김. `ui.default_models="smart_router_v3"`.
+- `ui.collapseIntermediateSteps=true` 시드 추가.
+
+### 3종 팩 체계 확정
+- **개인 경량팩** — 라이브 DB 스냅샷 · 코드 · 설정(~13MB), 모델 미포함, 비공개 보관.
+- **개인 복원팩** — 오프라인 원버튼 풀복원(245.76 GiB): `core`(21.8 MiB) + `data part00~04` + `복원시작.command`(755) + `MANIFEST.json` + `SHA256SUMS.txt`. 격리 검증 48/48 PASS.
+- **배포팩(`quri-dist`)** — 타인용 초경량 설치팩(~250KB). 모델 미포함 · `MODELS_GUIDE.md` 로 안내 · 개인정보/실키 0건 · 깨끗한 시드 DB · 3단계 권한 · `install.sh` · `설치시작.command` · `verify.sh` · `secret_and_privacy_scan.sh`.
+  - 판본 진행: 초판 `81,060 B` → `설치시작.command` 포함 `83,222 B` → 도구 14/14 완전체 `168,833 B` → v1.5.3 `182,432 B` → v3.1.2 `188,694 B` → 모델 숨김 `191,751 B` → **6판 `quri-dist-20261224`(201,925 B · v1.5.6 · v3.1.3 · 모델 숨김 · 언로드 수정)**.
+  - 외부 PC 원격 제어 도구는 배포팩에서 **제외(0건)**.
+
+## 2026-12-25 (금) — 하네스 v1.6.x · Koharu 번역 · 메모리 3계층 · personal_search · 배포팩 7판
+
+### 창작 도구 정리
+- 이미지 · 영상 도구(~17.3GB) 외장 SSD 이전, 심볼릭 링크 정리. 내장 여유 48→65Gi.
+- DFlash2 vs DFLASH3-NB 벤치 → **DFlash2 유지**, Cua Driver 0.85.0 호환성 점검 후 **0.73.7 유지**.
+
+### `koharu_translate` 도구 — Koharu 0.128.0 만화 번역 (v1.0.0 → v1.0.3)
+- **v1.0.0** — Koharu 0.128.0 → oMLX Glimmer 1.5 30B OpenAI 호환(`base_url http://127.0.0.1:8000/v1`, `context_window 32768`, `reasoning low`). 래퍼 `koharu_job.py` + `koharu_mcp.py`: 락(`.koharu.lock`) → **oMLX 전체 언로드 → detect · recognize · inpaint → translate → PNG → 종료 → Glimmer 언로드 · Qwen4 재로드**. 설정 `koharu_config.toml`, 빈 스키마 `koharu_no_text_cache.json`.
+- 실전 보강: 첨부 이미지 자동 해석(`_candidates` · DB `chat_message.files` 읽기 전용 fallback · image_url/data URL), `BLOCK_ZERO_NOTICE`(0블록 시 uploads 탐색·재시도 금지, 내부 페이지 재업로드 요청), Koharu 재기동 1회 자동.
+- 중복 이미지 수정: 반환문에 "자동 첨부됨 — `show_image` 재호출·Markdown 링크 금지" 명시(`AUTO-ATTACHES` · `DISPLAY RULE`), docstring · specs 반영.
+- **v1.0.1** — 0블록 반환에 `[TOOL-ENVELOPE] {"status":"empty_result","error_code":"NO_TEXT_BLOCKS","retryable":false,"forbidden_actions":["search_uploads_dir","retry_same_image"],"next_hint":"STOP_AND_ASK_USER"}`.
+- **v1.0.2** — 0블록 PNG 첨부 금지 + `no_text_cache.json`(sha256 · 24h · 200건) 로 같은 이미지 재호출 0초 차단.
+- **v1.0.3** — `block_count` 누락·비정상(int 아님)은 캐시 미기록, 0블록 해시 캐시는 **단일 이미지 파일만**(폴더 · PDF · CBZ 안전 건너뜀).
+- 시스템 프롬프트에 만화 번역 라우팅 규칙 추가(앱 GUI 금지 → `koharu_translate`, deferred 유지).
+
+### `cua_image_window` Filter **v1.6.0 → v1.6.2** (극한 하네스)
+- **v1.6.0**
+  - **2단계 턴 서킷 브레이커 `[TURN-BRAKE]`** — Soft(유도 1회): terminal flag(`retryable:false` `[TOOL-ENVELOPE]`) · 연속 오류·빈결과 ≥2 · 동일/유사 호출 + 동일 결과 3회 · 턴 내 압축 ≥1 · shell ≥6 · total ≥10. Hard: terminal 후 재호출 · 연속 오류 ≥4 · 압축 ≥2 · `SCOPE_VIOLATION` 결과 · shell ≥10 · total ≥16 → `tool_choice=none` + `tools` 제거 + `metadata['tools']` callable을 `_harness_halted_stub`으로 교체(실제 도구 미실행).
+  - **경로 스코프 차단(실행 전)** — `metadata['tools']` callable 래핑으로 `run_shell`/`list_directory`/`read_file`/`run_python` 이 `~/.open-webui/uploads` 전체를 나열하려 하면 실행 전 `{"status":"blocked","error_code":"SCOPE_VIOLATION","retryable":false,"next_hint":"STOP_AND_ASK_USER"}` 반환(단일 파일 직접 읽기·도구 자체 `{file_id}_*` glob은 허용).
+  - **도구 출력 다이제스트** — 3,000자 초과 tool 결과(UI 트리 · 이미지 data URI 제외)를 앞 1,200 + 뒤 1,500자로 자르고 `... [DIGEST: 총 N자 / M줄 생략됨 · 전체 로그: /tmp/quri_logs/TS_NNN.log] ...` 삽입, 원본은 `/tmp/quri_logs/` 오프로드(내용 sha1 경로 고정 = 멱등 · Prefix Cache 안전).
+  - 테스트 `526/526`.
+- **v1.6.1** — 라이브 미발동 원인 수정: Open WebUI 0.14 **provider_batch 도구 결과 JSON 엔벨로프**를 `_text_of`가 못 풀던 문제 → `_text_of`(text/input_text/output_text·중첩) 확장 + `_unwrap_provider_batch_text` · `_tool_result_text`(JSON `raw_decode`). `terminal_recalled` 버그 수정, 이미지 첨부 user 메시지도 턴 경계 인정. `cua_image_window` `549 PASS`.
+- **v1.6.2** — provider_batch로 감싸진 `get_window_state` 출력을 **언랩 → UI 트리 슬림 → 재래핑**(detail/full_output 원본 보존) · dict/list 엔벨로프·앞단 짧은 가드 문구(≤600자) 언랩 · results 엔트리 하나를 개별 호출 1회로 카운트 · `"retryable": false` 는 엄격히 `[TOOL-ENVELOPE]`/최상위 JSON 엔벨로프에서만 terminal 판정 · `_is_turn_boundary` 기준 통일. `590 PASS`(`--src` 586).
+
+### 메모리 3계층 가드
+- **Tier 1 불변 규칙** — `memory/pinned_rules.yaml`(`chmod 444`, sha256, 골든 사본 `.tier1_golden/`, `pinned_rules.sha256`): 정체성 · 호칭 · 숫자 표기 · 메신저 접두어 · 무거운 앱 래퍼 · 명시적 확인 · 하드 차단 · DB 백업 · oMLX 자기보호 · 외부 인젝션 · 자가수리 · 루프가드 · 하네스 요약.
+- **Tier 2 스냅샷** — `consolidate_memory.py` 가 야간 정리 시작 시 `memory/backups/YYYYMMDD_HHMMSS/{memories.json, pinned_rules.yaml, manifest.json}` 자동 저장(최근 30개) + 병합 결과 항목 수 30% 이상 급감 시 경고 로그.
+- **Tier 1 해시 가드** — 병합 전 · 후 sha256 검증, 변조 · 누락 시 골든 사본 자동 복원 + 경고.
+- Tier 3(기존 자동 병합) 무변경. 격리 테스트 `test_memory_tiers.py` `10/10`.
+
+### `personal_search` — 개인 파일 · 메모 통합 검색 (v1.0 → v1.1.0)
+- **v1.0** — `search_personal_files`: 홈 폴더 파일명 + 내용 검색, 자격증명 · 토큰 · `.env` · 브라우저 · `~/.open-webui` 차단 경로 제외, 스니펫 긴 토큰형 문자열 마스킹.
+- **v1.1.0 (TCC 블록 근본 수정)** — Open WebUI venv 파이썬 신원에 Documents/Desktop 접근 권한이 없어 `os.scandir` 가 무기한 블록되는 문제 → **루트별 자식 프로세스 격리 + 병렬 실행**, 타임아웃(`qwen-workspace 15s` · `Downloads 10s` · `Documents/Desktop 3s`) 시 프로세스 그룹 SIGKILL, 건너뛴 루트는 결과에 ⚠ 표시. 도구가 임시 파일로 로드되는 점을 감안한 `__file__` 폴백(`~/owui_shared`). 권한 대기 문구일 때 사용자에게 권한 팝업 허용 요청 규칙 추가.
+
+### **배포팩 7판** (`quri-dist-20261225`)
+- 구성: 내장 Python 도구 **14개** + 로컬 MCP 서버 **2개**(`server:cua-driver` · `server:qwen-local-tools`) = **도구 16/16 완전체**.
+- 반영 버전: `cua_image_window` **v1.6.2** · `koharu_translate` **v1.0.3** · `personal_search` **v1.1.0** · 메모리 3계층 템플릿 · `smart_router_v3` **v3.1.3** · `oMLX 0.8.9` 안내 · 모델 숨김(`{{AI_NAME}} v3` 1개 표시).
+- 검증: `verify.sh --pack-only` **103/103** · `SHA256SUMS.txt` **52/52** · bash -n 11/11 · Python compile 28/28 · 렌더 DRY-RUN 40개 치환 OK · 권한 1·2·3단계 모의 159/159 PASS · 빈 DB 모의 PASS · 개인정보·비밀값 스캔 **0건**(54파일).
+- 파일 수 54개, 압축(`quri-dist-20261225.tar.gz`) 252,822 B, SHA-256 `a8733e148c4d53066bbef15fd1b2d7e5e503b1c8efb4ef6404905ca36e8da7`.
+
+---
+
+## 버전 요약
+
+| 구성 요소 | 변천 |
+|---|---|
+| `cua_image_window` Filter | v1.0.0 → v1.1.0 → v1.2.0 → v1.3.0 → v1.4.0 → v1.4.1 → v1.5.0 → v1.5.1 → v1.5.2 → v1.5.3 → v1.5.4 → v1.5.5 → v1.5.6 → v1.6.0 → v1.6.1 → **v1.6.2** |
+| `smart_router_v3` Pipe | v3.1.1 → v3.1.2 → **v3.1.3** |
+| `koharu_translate` 도구 | v1.0.0 → v1.0.1 → v1.0.2 → **v1.0.3** |
+| `personal_search` 도구 | v1.0.0 → **v1.1.0** |
+| 메모리 가드 | 3계층(pinned_rules Tier1 + 스냅샷 Tier2 + 해시 가드) |
+| 배포팩(`quri-dist`) | 초판 → `설치시작.command` → 14/14 완전체 → v1.5.3 → v3.1.2/3.1.3 → 6판 → **7판(2026-12-25)** |
