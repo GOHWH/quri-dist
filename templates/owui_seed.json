@@ -697,7 +697,7 @@
    "is_global": 0,
    "file": "owui_shared/smart_router_v3_pipe.py",
    "meta": {
-    "description": "Quri v3 - Qwen4 35B A3B + Muse Glimmer1.5 30B",
+    "description": "Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B",
     "manifest": {
      "title": "{{AI_NAME}} v3",
      "description": "스왑 방지 3종: compaction 26K + Holo2 선제 /unload + [USER-INTENT-LOCK] 점수 제외 (v3.1.2: 선제 /unload 타임아웃 2.0s 상향) (v3.1.3: 백그라운드 __task__는 GPU 락 점유/로드 모델 없음이면 스킵)",
@@ -751,7 +751,7 @@
  "models": {
   "smart_router_v3": {
    "name": "{{AI_NAME}} v3",
-   "description": "Quri v3 - Qwen4 35B A3B + Muse Glimmer1.5 30B",
+   "description": "Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B",
    "temperature": 0.4,
    "max_tokens": 6144,
    "custom_params": {

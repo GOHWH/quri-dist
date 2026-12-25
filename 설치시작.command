@@ -1,7 +1,7 @@
 #!/bin/bash
 # 설치시작.command — Quri 배포용 올인원팩 macOS 더블클릭 런처
 # Finder에서 더블클릭하면 이 팩 폴더를 기준으로 한국어 메뉴가 열립니다.
-# 구성: 내장 Python 도구 12개 + 로컬 MCP 서버 2개 = 도구 14개 (외부 PC 원격 제어 도구 제외)
+# 구성: 2단계 설정 — 1단계 기본 코어 10개(전부 ON) + 2단계 선택 확장 6개(개별 선택 · 기본 OFF) = 도구 16개 (외부 PC 원격 제어 도구 제외)
 
 cd "$(dirname "$0")" || { echo "ERROR: 팩 폴더로 이동하지 못했습니다."; read -r -p "엔터를 누르면 창이 닫힙니다..." _; exit 1; }
 PACK_DIR="$(pwd)"
@@ -27,17 +27,18 @@ while true; do
   echo "=============================================================="
   echo "  Quri 배포용 올인원팩 — 설치 시작"
   echo "  팩 폴더: $PACK_DIR"
-  echo "  도구 구성: 내장 14개 + 로컬 MCP 서버 2개 = 16개"
-  echo "    · 내장 12: ask_glimmer, find_ui_coord, image_gen, image_edit,"
-  echo "               image_gen_qwen, image_show, video_gen, web_tools,"
-  echo "               python_exec, mac_status, doc_media_tools, info_tools"
-  echo "    · 로컬 서버 2: server:cua-driver, server:qwen-local-tools (mcpo :8001)"
+  echo "  도구 구성: 16개 = 1단계 기본 코어 10개 + 2단계 선택 확장 6개"
+  echo "    · 1단계 기본 코어 10 (전부 ON): ask_glimmer, web_tools, info_tools,"
+  echo "      mac_status, doc_media_tools, image_show, find_ui_coord, personal_search,"
+  echo "      server:cua-driver, server:qwen-local-tools (mcpo :8001)"
+  echo "    · 2단계 선택 확장 6 (기본 OFF · 체크리스트로 선택): image_gen, image_edit,"
+  echo "      image_gen_qwen, video_gen, koharu_translate, python_exec"
   echo "    · 외부 PC 원격 제어 도구는 포함하지 않습니다."
   echo "=============================================================="
   echo "  1) 미리 점검만 (실제 변경 없음 · 추천!)"
-  echo "  2) 실제 설치 진행 (권한 3단계 선택)"
+  echo "  2) 실제 설치 진행 (1단계 기본 코어 + 2단계 선택 체크리스트)"
   echo "  3) 모델 폴더만 점검"
-  echo "  4) 도구 14개 구성 · 권한 3단계 안내 보기"
+  echo "  4) 도구 16개 구성 · 2단계 설정 안내 보기"
   echo "  0) 종료"
   echo
   if ! read -r -p "번호를 선택하세요 [0-4]: " choice; then
@@ -47,7 +48,7 @@ while true; do
     1)
       echo
       echo "▶ 미리 점검(DRY-RUN): 아무것도 변경하지 않고 계획만 확인합니다."
-      echo "   권한 3단계 선택과 도구 14개 활성 목록, 로컬 MCP 서버 2개 포트/키 안내가 함께 출력됩니다."
+      echo "   기본 코어 10개 활성 목록과 2단계 선택 확장 체크리스트, 로컬 MCP 서버 2개 포트/키 안내가 함께 출력됩니다."
       bash "$PACK_DIR/scripts/install.sh" --dry-run
       rc=$?
       echo
@@ -61,9 +62,9 @@ while true; do
     2)
       echo
       echo "▶ 실제 설치(APPLY): 질문에 답하면 템플릿·모델 심링크·Open WebUI 시드가 반영됩니다."
-      echo "   · 권한 1단계(안전)   = 6/14 활성 (내장 6개)"
-      echo "   · 권한 2단계(표준·추천) = 14/16 활성 (내장 14개 · 로컬 서버 2개는 등록만)"
-      echo "   · 권한 3단계(파워)   = 16/16 활성 (내장 14개 + 로컬 서버 2개)"
+      echo "   · 1단계 기본 코어 10개 — 항상 ON (맥 내장 SSD 기준 · 256GB에서도 가능)"
+      echo "   · 2단계 선택 확장 6개 — 체크리스트로 고른 것만 ON, 기본 모두 OFF"
+      echo "     (설치 화면에서 번호를 콤마로 입력: 예 1,4 · all · Enter=건너뛰기)"
       read -r -p "계속할까요? (y/N): " yn || true
       case "$yn" in
         y|Y|yes|YES)
@@ -122,30 +123,32 @@ while true; do
     4)
       echo
       echo "──────────────────────────────────────────────────────────────"
-      echo " 도구 14개 구성 (내장 12 + 로컬 MCP 서버 2 · 외부 PC 원격 제어 도구 제외)"
+      echo " 도구 16개 구성 (1단계 기본 코어 10 + 2단계 선택 확장 6 · 외부 PC 원격 제어 도구 제외)"
       echo "──────────────────────────────────────────────────────────────"
-      echo " [내장 Python 도구 12개]"
-      echo "   1. ask_glimmer       — 글리머 전문가 호출 (코딩·알고리즘·자문)"
-      echo "   2. find_ui_coord     — Holo2-4B GUI 좌표 찾기"
-      echo "   3. image_gen         — Z-Image-Turbo 기본 이미지 생성"
-      echo "   4. image_edit        — Qwen-Image-2.1-Omni 이미지 수정"
-      echo "   5. image_gen_qwen    — Qwen-Image-2.1-Turbo 이미지 생성"
-      echo "   6. image_show        — 기존 이미지 표시"
-      echo "   7. video_gen         — LTX 2.5 / 10Eros 영상 생성 · 업스케일"
-      echo "   8. web_tools         — 무료 웹 검색(web_search)·페이지 읽기(web_fetch)"
-      echo "   9. python_exec       — 계산·데이터 처리 파이썬 실행(run_python)"
-      echo "  10. mac_status        — 맥 상태 조회 (읽기 전용)"
-      echo "  11. doc_media_tools   — 유튜브 자막·PDF 읽기"
-      echo "  12. info_tools        — 날씨·환율 조회"
-      echo " [로컬 MCP 서버 2개] (mcpo :8001 · API 키 자동 랜덤 생성 · ~/.quri/secrets.env chmod 600)"
-      echo "  13. server:cua-driver       → http://127.0.0.1:8001/cua-driver       (화면·창 읽기/클릭/입력)"
-      echo "  14. server:qwen-local-tools → http://127.0.0.1:8001/qwen-local-tools (제한된 파일 도구·허용 명령/셸)"
-      echo
-      echo " [권한 3단계별 활성 도구]"
-      echo "   1단계 안전 (6/14)        : ask_glimmer, image_show, web_tools, info_tools, mac_status, doc_media_tools"
-      echo "                              비활성(8): image_gen, image_edit, image_gen_qwen, video_gen, find_ui_coord, python_exec, server:cua-driver, server:qwen-local-tools"
-      echo "   2단계 표준·추천 (14/16)   : 내장 14개 전부 활성 · 로컬 서버 2개는 등록만 하고 비활성"
-      echo "   3단계 파워 (16/16)       : 내장 14개 + server:cua-driver + server:qwen-local-tools 전부 활성"
+      echo " [1단계 · 기본 코어 10개 — 설치 시 전부 ON (맥 내장 SSD 기준)]"
+      echo "   대화·코딩"
+      echo "     1. ask_glimmer       — 글리머 전문가 호출 (코딩·알고리즘·자문)"
+      echo "   조회·문서"
+      echo "     2. web_tools         — 무료 웹 검색(web_search)·페이지 읽기(web_fetch)"
+      echo "     3. info_tools        — 날씨·환율 조회"
+      echo "     4. mac_status        — 맥 상태 조회 (읽기 전용 · 상태 페이지 :8003)"
+      echo "     5. doc_media_tools   — 유튜브 자막·PDF 읽기"
+      echo "     6. image_show        — 기존 이미지 표시"
+      echo "   눈과 손·검색"
+      echo "     7. find_ui_coord     — Holo2-4B GUI 좌표 찾기"
+      echo "     8. personal_search   — 개인 파일·메모 통합 검색"
+      echo "     9. server:cua-driver       → http://127.0.0.1:8001/cua-driver       (화면·창 읽기/클릭/입력)"
+      echo "    10. server:qwen-local-tools → http://127.0.0.1:8001/qwen-local-tools (제한된 파일 도구·허용 명령/셸)"
+      echo " [2단계 · 선택 확장 6개 — 체크리스트, 기본 모두 OFF]"
+      echo "     1) image_gen        — Z-Image 이미지 생성        (추가 모델 필요 · 약 7.7GB)"
+      echo "     2) image_edit       — Qwen 이미지 편집          (추가 모델 필요 · 약 17.8GB)"
+      echo "     3) image_gen_qwen   — Qwen 이미지 생성          (추가 모델 필요 · 약 17.8GB)"
+      echo "     4) video_gen        — LTX 영상 생성 + 업스케일  (외장 SSD 권장 · 약 150GB)"
+      echo "     5) koharu_translate — Koharu 0.128.0 만화 번역  (별도 앱 + 캐시 필요 · 약 1GB)"
+      echo "     6) python_exec      — 로컬 파이썬 코드 실행     (추가 모델 없음)"
+      echo "──────────────────────────────────────────────────────────────"
+      echo " CLI 예: bash scripts/install.sh --apply --extras 1,4"
+      echo "         bash scripts/install.sh --apply --extras image_gen,video_gen / all / none"
       echo "──────────────────────────────────────────────────────────────"
       wait_enter
       ;;

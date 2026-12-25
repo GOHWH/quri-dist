@@ -172,6 +172,21 @@
 - 검증: `verify.sh --pack-only` **103/103** · `SHA256SUMS.txt` **52/52** · bash -n 11/11 · Python compile 28/28 · 렌더 DRY-RUN 40개 치환 OK · 권한 1·2·3단계 모의 159/159 PASS · 빈 DB 모의 PASS · 개인정보·비밀값 스캔 **0건**(54파일).
 - 파일 수 54개, 압축(`quri-dist-20261225.tar.gz`) 252,822 B, SHA-256 `a8733e148c4d53066bbef15fd1b2d7e5e503b1c8efb4ef6404905ca36e8da7`.
 
+### **배포팩 7판 개편** — 2단계 설치(기본 코어 10 + 선택 확장 6) · 고정 모델 설명 줄 · 상태창 안내
+- 옛 권한 3단계 프리셋(`1=6개 / 2=14개 / 3=16개`)을 없애고 **2단계 설치**로 개편.
+  - **1단계 · 기본 코어 10개 (항상 ON · 맥 내장 SSD 256GB에서도 가능)**: `ask_glimmer` / `web_tools` `info_tools` `mac_status` `doc_media_tools` `image_show` / `find_ui_coord` `personal_search` `server:cua-driver` `server:qwen-local-tools`. 로컬 MCP 서버 2개도 기본 코어로 항상 활성(`enable=true`).
+  - **2단계 · 선택 확장 6개 (설명·체크리스트 · 기본 OFF)**: 1 `image_gen`(Z-Image · 추가 모델 필요) · 2 `image_edit`(Qwen 이미지 편집 · 추가 모델 필요) · 3 `image_gen_qwen`(Qwen 이미지 생성 · 추가 모델 필요) · 4 `video_gen`(LTX 영상 + 업스케일 · 외장 SSD 권장) · 5 `koharu_translate`(Koharu 0.128.0 만화 번역 · 별도 앱 + 캐시) · 6 `python_exec`(추가 모델 없음).
+  - 마법사: 1단계 목록 표시 → 2단계 체크리스트(번호 콤마 입력 `1,4` · `all` · Enter=건너뛰기). CLI/설정 `--extras` / `EXTRAS` (`none` · `all` · ID · 번호 1~6).
+  - `register_owui.py --extras`: 미선택 선택 확장은 등록만 하고 `is_active=0`, `always_loaded` 11개(기본 코어) + `python_exec` 선택 시 `run_python` 1개, 모델 `toolIds` = 10 + 선택 수.
+  - 권한 문구는 `permission_core.md` 하나로 통일(`permission_tier_1/2/3.md` 제거) — 선택 확장 목록은 렌더링 시 반영.
+  - `verify.sh` 는 `install.env` 의 `EXTRAS` 기준으로 기본 코어 10 + 선택 확장 수를 기대값으로 계산.
+  - `설치시작.command` · `configs/install-config.sample.env` · `README.md` 를 2단계 설정에 맞게 갱신, 오래된 6판 잔여 문구(내장 12 · 도구 14개 · 꺼짐(8)) 정리.
+- **모델 고정 설명 줄**: `{{AI_NAME}} v3`(`smart_router_v3`) 이름 아래 설명을 **`Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B`** 로 고정(`owui_seed.json` 모델·함수 meta).
+- **로컬 AI 상태창 안내**: README 에 `mac_status` 가 읽는 `http://127.0.0.1:8003/api/status`(기본 `STATUS_PORT`, `QURI_STATUS_URL`) 설명, 상태 페이지 서버(`status_server.py`)는 이 팩에 따로 포함되지 않는다는 경계, 응답 JSON 구조, `tailscale serve --bg --https=8445 http://127.0.0.1:8003` 로 폰에서 보는 방법(제네릭 자리표시자만 사용 · Funnel 금지) 추가.
+- `mac_status.py` 템플릿에 빠져 있던 `import os` 추가(`QURI_STATUS_URL` 환경변수 읽기).
+- 검증: `verify.sh --pack-only` **101/101** · `SHA256SUMS.txt` **50/50** · bash -n 11/11 · py_compile 28/28 · 격리 모의 설치(빈 합성 DB) `--extras none` 10/16 · `image_gen,video_gen` 12/16 · `all` 16/16 · `1,4` 12/16 모두 verify **PASS=156 WARN=1 FAIL=0**(WARN=1 은 샌드박스 모델 미존재 경고) · 개인정보·비밀값 스캔 **0건**(54파일).
+- 파일 수 52개, __TAR_META__
+
 ---
 
 ## 버전 요약
@@ -183,4 +198,4 @@
 | `koharu_translate` 도구 | v1.0.0 → v1.0.1 → v1.0.2 → **v1.0.3** |
 | `personal_search` 도구 | v1.0.0 → **v1.1.0** |
 | 메모리 가드 | 3계층(pinned_rules Tier1 + 스냅샷 Tier2 + 해시 가드) |
-| 배포팩(`quri-dist`) | 초판 → `설치시작.command` → 14/14 완전체 → v1.5.3 → v3.1.2/3.1.3 → 6판 → **7판(2026-12-25)** |
+| 배포팩(`quri-dist`) | 초판 → `설치시작.command` → 14/14 완전체 → v1.5.3 → v3.1.2/3.1.3 → 6판 → 7판(2026-12-25) → **7판 개편(2단계 설정: 기본 코어 10 + 선택 확장 6)** |

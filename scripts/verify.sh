@@ -6,6 +6,7 @@
 #   bash scripts/verify.sh --pack-only  # 팩 자체만 검증 (설치/서비스 확인 생략)
 #
 # 기준 도구: 내장 14개 + 로컬 MCP 서버 2개 = 16개 / 함수 3개 / 모델 표시 1개({{AI_NAME}} v3) + 숨김 14행 (외부 PC 원격 제어 도구 제외)
+# 2단계 설정: 1단계 기본 코어 10개(전부 ON) + 2단계 선택 확장 6개(개별 선택 · 기본 OFF · install.env 의 EXTRAS)
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -28,7 +29,7 @@ for rel in README.md MODELS_GUIDE.md 설치시작.command \
   templates/smart_router_v3_pipe.py templates/model_switcher.py templates/glimmer_bridge.py \
   templates/find_ui_coord_tool.py templates/holo2_worker.py templates/cua_image_window_filter.py \
   templates/glimmer_router_filter.py templates/ask_glimmer.py templates/system_prompt.template.md \
-  templates/owui_seed.json templates/permission_tier_1.md templates/permission_tier_2.md templates/permission_tier_3.md \
+  templates/owui_seed.json templates/permission_core.md \
   templates/image_gen.py templates/image_edit.py templates/image_gen_qwen.py templates/image_show.py \
   templates/video_gen.py templates/web_tools.py templates/python_exec.py templates/mac_status.py \
   templates/doc_media_tools.py templates/info_tools.py templates/koharu_translate.py templates/personal_search.py \
@@ -83,14 +84,14 @@ if [[ "$PACK_ONLY" -eq 0 ]]; then
   QURI_DIR="$HOME/.quri"
   INSTALL_ENV="$QURI_DIR/install.env"
   if [[ -f "$INSTALL_ENV" ]]; then
-    USER_NAME=""; USER_ADDRESS=""; AI_NAME=""; PERMISSION_TIER="2"; MODEL_PRESET="standard"; MODEL_DIRS=""
+    USER_NAME=""; USER_ADDRESS=""; AI_NAME=""; EXTRAS=""; MODEL_PRESET="standard"; MODEL_DIRS=""
     OWUI_PORT="3000"; OMLX_PORT="8000"; HOLO2_PORT="8766"; MCPO_PORT="8001"; IMAGE_PORT="8444"; STATUS_PORT="8003"
     while IFS= read -r line; do
       case "$line" in
         USER_NAME=*) USER_NAME="${line#*=}"; USER_NAME="${USER_NAME//\"/}" ;;
         USER_ADDRESS=*) USER_ADDRESS="${line#*=}"; USER_ADDRESS="${USER_ADDRESS//\"/}" ;;
         AI_NAME=*) AI_NAME="${line#*=}"; AI_NAME="${AI_NAME//\"/}" ;;
-        PERMISSION_TIER=*) PERMISSION_TIER="${line#*=}"; PERMISSION_TIER="${PERMISSION_TIER//\"/}" ;;
+        EXTRAS=*) EXTRAS="${line#*=}"; EXTRAS="${EXTRAS//\"/}" ;;
         MODEL_PRESET=*) MODEL_PRESET="${line#*=}"; MODEL_PRESET="${MODEL_PRESET//\"/}" ;;
         MODEL_DIRS=*) MODEL_DIRS="${line#*=}"; MODEL_DIRS="${MODEL_DIRS//\"/}" ;;
         OWUI_PORT=*) OWUI_PORT="${line#*=}"; OWUI_PORT="${OWUI_PORT//\"/}" ;;
@@ -101,10 +102,10 @@ if [[ "$PACK_ONLY" -eq 0 ]]; then
         STATUS_PORT=*) STATUS_PORT="${line#*=}"; STATUS_PORT="${STATUS_PORT//\"/}" ;;
       esac
     done < "$INSTALL_ENV"
-    ok "install.env 로드 (권한=$PERMISSION_TIER, 프리셋=$MODEL_PRESET)"
+    ok "install.env 로드 (선택 확장=${EXTRAS:-none}, 프리셋=$MODEL_PRESET)"
   else
     warn "install.env 없음: $INSTALL_ENV (apply 전이면 정상)"
-    OWUI_PORT=3000; OMLX_PORT=8000; HOLO2_PORT=8766; MCPO_PORT=8001; IMAGE_PORT=8444; STATUS_PORT=8003; PERMISSION_TIER=2; MODEL_PRESET=standard; MODEL_DIRS="$HOME/models"
+    OWUI_PORT=3000; OMLX_PORT=8000; HOLO2_PORT=8766; MCPO_PORT=8001; IMAGE_PORT=8444; STATUS_PORT=8003; EXTRAS=""; MODEL_PRESET=standard; MODEL_DIRS="$HOME/models"
   fi
 
   # 5) 렌더 파일 & 잔존 플레이스홀더
@@ -151,7 +152,7 @@ if [[ "$PACK_ONLY" -eq 0 ]]; then
   echo "-- 6. 비밀값 파일"
   SECRET_FILE="$QURI_DIR/secrets.env"
   if [[ -f "$SECRET_FILE" ]]; then
-    perm="$(stat -f '%Lp' "$SECRET_FILE" 2>/dev/null || stat -c '%a' "$SECRET_FILE" 2>/dev/null || echo '?')"
+    perm="$(stat -c '%a' "$SECRET_FILE" 2>/dev/null || stat -f '%Lp' "$SECRET_FILE" 2>/dev/null || echo '?')"
     if [[ "$perm" == "600" ]]; then ok "secrets.env 권한 600"; else warn "secrets.env 권한이 600이 아님: $perm"; fi
     for k in OMLX_API_KEY WEBUI_SECRET_KEY MCPO_API_KEY CUA_DRIVER_API_KEY; do
       if grep -q "^${k}=.\+" "$SECRET_FILE"; then ok "$k 존재"; else fail "$k 없음"; fi
@@ -167,15 +168,20 @@ if [[ "$PACK_ONLY" -eq 0 ]]; then
   c="$(code_of "http://127.0.0.1:$OMLX_PORT/api/status")"; [[ "$c" == "200" ]] && ok "oMLX :$OMLX_PORT /api/status 200" || fail "oMLX :$OMLX_PORT HTTP $c"
   c="$(code_of "http://127.0.0.1:$HOLO2_PORT/health")"; [[ "$c" == "200" ]] && ok "Holo2 :$HOLO2_PORT /health 200" || fail "Holo2 :$HOLO2_PORT HTTP $c"
   c="$(code_of "http://127.0.0.1:$MCPO_PORT/docs")"
-  if [[ "$c" == "200" || "$c" == "401" || "$c" == "403" ]]; then ok "mcpo 로컬 MCP 서버 :$MCPO_PORT 응답 $c (인증 필요)"; else warn "mcpo 로컬 MCP 서버 :$MCPO_PORT 응답 $c (3단계에서 선택 실행)"; fi
+  if [[ "$c" == "200" || "$c" == "401" || "$c" == "403" ]]; then ok "mcpo 로컬 MCP 서버 :$MCPO_PORT 응답 $c (인증 필요)"; else warn "mcpo 로컬 MCP 서버 :$MCPO_PORT 응답 $c (기본 코어 · run-mcpo.sh 실행)"; fi
 
-  # 8) DB 등록 상태 (읽기 전용) — 내장 14 / 로컬 서버 2 / 함수 3 / 모델 2 카운트 검증
+  # 8) DB 등록 상태 (읽기 전용) — 내장 14 / 로컬 서버 2 / 함수 3 / 2단계 설정(기본 코어 10 + 선택 확장 6)
   echo "-- 8. Open WebUI DB 등록 (내장 14 / 로컬 서버 2 / 함수 3)"
   DB_PATH="$HOME/.open-webui/webui.db"
   if [[ -f "$DB_PATH" ]]; then
-    python3 - "$DB_PATH" "$PERMISSION_TIER" "$OMLX_PORT" "$MCPO_PORT" <<'PY'
+    python3 - "$DB_PATH" "$EXTRAS" "$OMLX_PORT" "$MCPO_PORT" <<'PY'
 import json, sqlite3, sys
-dbp, tier, omlx_port, mcpo_port = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
+dbp, extras_csv, omlx_port, mcpo_port = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+OPTIONAL = ["image_gen", "image_edit", "image_gen_qwen", "video_gen", "koharu_translate", "python_exec"]
+CORE_BUILTIN = ["ask_glimmer", "web_tools", "info_tools", "mac_status", "doc_media_tools",
+                "image_show", "find_ui_coord", "personal_search"]
+extras = [t for t in extras_csv.split(",") if t]
+extras_set = set(extras)
 con = sqlite3.connect("file:" + dbp + "?mode=ro", uri=True)
 def one(q, a=()):
     r = con.execute(q, a).fetchone()
@@ -218,13 +224,11 @@ for tid, want in (("ask_glimmer", 1250), ("find_ui_coord", 1156)):
     spc = one("select length(specs) from tool where id=?", (tid,))
     check(spc == want, f"tool {tid} compressed schema specs={spc} (기대 {want})")
 
-# 내장 도구 12개 등록/활성
-BUILTIN = ["ask_glimmer", "find_ui_coord", "image_gen", "image_edit", "image_gen_qwen", "image_show",
-           "video_gen", "web_tools", "python_exec", "mac_status", "doc_media_tools", "info_tools",
-           "koharu_translate", "personal_search"]
-TIER1 = {"ask_glimmer", "image_show", "web_tools", "info_tools", "mac_status", "doc_media_tools"}
+# 내장 도구 14개 = 기본 코어 8 + 선택 확장 6 등록/활성
+BUILTIN = CORE_BUILTIN + OPTIONAL
 LOCAL_IDS = ["cua-driver", "qwen-local-tools"]
-exp_active = {1: len(TIER1), 2: 14, 3: 14}[tier]
+exp_active = len(CORE_BUILTIN) + len(extras)  # 기본 코어 8은 항상 활성
+exp_total = len(CORE_BUILTIN) + len(LOCAL_IDS) + len(extras)  # 10 + 선택 수
 present = 0
 act = 0
 missing = []
@@ -234,13 +238,20 @@ for t in BUILTIN:
         missing.append(t)
         continue
     present += 1
-    should = (t in TIER1) if tier == 1 else True
+    should = (t in CORE_BUILTIN) or (t in extras_set)
     if (r[0] == 1) != should:
         check(False, f"tool {t} is_active={r[0]} (expected {1 if should else 0})")
     else:
         act += 1 if r[0] == 1 else 0
 check(present == 14, f"내장 도구 등록 {present}/14 (missing={missing})")
-check(act == exp_active, f"내장 도구 활성 {act}/14 (권한 {tier}단계 기대 {exp_active})")
+check(act == exp_active, f"내장 도구 활성 {act}/14 (기본 코어 8 + 선택 확장 {len(extras)} 기대 {exp_active})")
+for t in CORE_BUILTIN:
+    r = con.execute("select is_active from tool where id=?", (t,)).fetchone()
+    check(r is not None and r[0] == 1, f"기본 코어 도구 {t} 활성")
+for t in OPTIONAL:
+    r = con.execute("select is_active from tool where id=?", (t,)).fetchone()
+    exp = 1 if t in extras_set else 0
+    check(r is not None and r[0] == exp, f"선택 확장 {t} is_active={None if r is None else r[0]} (기대 {exp})")
 
 # 로컬 MCP 서버 2개 연결
 conns = []
@@ -254,8 +265,8 @@ registered = [i for i in LOCAL_IDS if i in ids]
 enabled = [ (c.get("info") or {}).get("id") for c in conns if (c.get("config") or {}).get("enable") is True ]
 bad = [c for c in conns if "windows" in (((c.get("info") or {}).get("id") or "") + " " + (c.get("url") or "")).lower()]
 check(len(conns) == 2 and len(registered) == 2, f"tool_server.connections 로컬 서버 2/2 등록 (ids={ids})")
-exp_enabled = 2 if tier == 3 else 0
-check(len(enabled) == exp_enabled, f"로컬 서버 활성 {len(enabled)}/2 (권한 {tier}단계 기대 {exp_enabled})")
+exp_enabled = 2  # 로컬 MCP 서버 2개는 1단계 기본 코어라 항상 활성
+check(len(enabled) == exp_enabled, f"로컬 서버 활성 {len(enabled)}/2 (기본 코어 기대 {exp_enabled})")
 check(not bad, "tool_server.connections 에 외부 PC 원격 제어 서버 없음")
 for c in conns:
     url = c.get("url", "")
@@ -264,8 +275,8 @@ for c in conns:
     if c.get("key") in ("", "{{MCPO_API_KEY}}", None):
         check(False, f"tool_server key missing: {url}")
 
-# 모델 toolIds (14개 기준 · 권한 단계별 활성)
-exp_toolids = {1: 6, 2: 14, 3: 16}[tier]
+# 모델 toolIds (16개 중 활성 도구와 일치 · 기본 코어 10 + 선택 확장 수)
+exp_toolids = 10 + len(extras)
 for m in ["smart_router_v3", "Swift-Qwen4-35B-A3B-Heretic-Multilingual-Fix-MLX-Splash-4bit"]:
     meta_raw = one("select meta from model where id=?", (m,))
     try:
@@ -273,7 +284,7 @@ for m in ["smart_router_v3", "Swift-Qwen4-35B-A3B-Heretic-Multilingual-Fix-MLX-S
     except Exception:
         tids = []
     bad_ids = [t for t in tids if "windows" in t.lower()]
-    check(len(tids) == exp_toolids and not bad_ids, f"model {m} toolIds {len(tids)}/16 (권한 {tier}단계 기대 {exp_toolids}, 외부PC원격={len(bad_ids)})")
+    check(len(tids) == exp_toolids and not bad_ids, f"model {m} toolIds {len(tids)}/16 (기본 코어 10 + 선택 확장 {len(extras)} 기대 {exp_toolids}, 외부PC원격={len(bad_ids)})")
 
 # 모델 숨김 상태: 드롭다운에는 {{AI_NAME}} v3(smart_router_v3) 1개만 (나머지는 삭제 없이 is_active=0 + meta.hidden=true)
 HIDDEN_MODELS = [
@@ -324,22 +335,22 @@ if _ur is not None:
 else:
     print("INFO admin user 없음 — Open WebUI 첫 실행 후 register_owui.py --apply 재실행 시 ui.collapseIntermediateSteps=true 반영")
 
-# always_loaded 정합성 (현재 권한에서 존재하는 이름만)
+# always_loaded 정합성 (기본 코어 11개 + python_exec 선택 시 run_python 1개)
 al_raw = one("select value from config where key='chat.tool_search.always_loaded'")
 try:
     al = json.loads(al_raw) if al_raw else []
 except Exception:
     al = []
-exp_al = {1: 5, 2: 7, 3: 12}[tier]
-check(len(al) == exp_al, f"chat.tool_search.always_loaded {len(al)}개 (권한 {tier}단계 기대 {exp_al}) -> {al}")
+exp_al = 11 + (1 if "python_exec" in extras_set else 0)
+check(len(al) == exp_al, f"chat.tool_search.always_loaded {len(al)}개 (기본 코어 11 + python_exec 선택 시 1 기대 {exp_al}) -> {al}")
+check(("run_python" in al) == ("python_exec" in extras_set), f"always_loaded run_python 포함={('run_python' in al)} (python_exec 선택={('python_exec' in extras_set)})")
 WRITE_GUI = ["tool_click_post", "tool_type_text_post", "tool_press_key_post", "tool_scroll_post",
              "tool_bring_to_front_post", "tool_launch_app_post", "tool_get_desktop_state_post",
              "tool_zoom_post", "tool_check_permissions_post", "tool_health_report_post", "tool_list_apps_post"]
 check(not any(n in al for n in WRITE_GUI), f"always_loaded 쓰기 GUI 11개는 deferred 유지 (겹침={[n for n in WRITE_GUI if n in al]})")
-if tier == 3:
-    rd = ["tool_list_windows_post", "tool_get_window_state_post", "tool_read_file_post", "tool_list_directory_post"]
-    check(all(n in al for n in rd) and "find_ui_coord" in al,
-          "always_loaded에 읽기 GUI 2개 + read_file/list_directory + find_ui_coord 포함 (%s)" % ", ".join(rd))
+rd = ["tool_list_windows_post", "tool_get_window_state_post", "tool_read_file_post", "tool_list_directory_post"]
+check(all(n in al for n in rd) and "find_ui_coord" in al,
+      "always_loaded에 읽기 GUI 2개 + read_file/list_directory + find_ui_coord 포함 (%s)" % ", ".join(rd))
 omc = one("select value from config where key='tools.output_max_chars'")
 check(str(omc) == "12000", f"config tools.output_max_chars={omc} (기대 12000)")
 ct = one("select value from config where key='chat.context_compaction.token_threshold'")
@@ -354,7 +365,7 @@ check(dm == '"smart_router_v3"', f"config ui.default_models={dm}")
 base = one("select value from config where key='openai.api_base_urls'")
 check(bool(base and (":" + omlx_port) in base), f"config openai.api_base_urls={base}")
 
-print(f"COUNT 요약: 내장 도구 14 (등록 {present}, 활성 {act}) · 로컬 서버 2 (등록 {len(registered)}, 활성 {len(enabled)}) · 함수 {fn_act}/3 · 모델 표시 {len(active_models)}개(active) + 숨김 {len(HIDDEN_MODELS)}행 · 모델 toolIds {exp_toolids}/16")
+print(f"COUNT 요약: 내장 도구 14 (등록 {present}, 활성 {act}) · 로컬 서버 2 (등록 {len(registered)}, 활성 {len(enabled)}) · 함수 {fn_act}/3 · 모델 표시 {len(active_models)}개(active) + 숨김 {len(HIDDEN_MODELS)}행 · 모델 toolIds {exp_toolids}/16 · 기본 코어 10 + 선택 확장 {len(extras)}/6 = 활성 {exp_total}/16")
 sys.exit(0 if ok else 1)
 PY
     DB_RC=$?
@@ -376,6 +387,6 @@ PY
 fi
 
 echo
-echo "도구 카운트 기준: 내장 14 / 로컬 서버 2 / 함수 3 / 도구 16개 (외부 PC 원격 제어 도구 제외) · 모델 표시 1({{AI_NAME}} v3) + 숨김 14"
+echo "도구 카운트 기준: 내장 14 / 로컬 서버 2 / 함수 3 / 도구 16개 (외부 PC 원격 제어 도구 제외) · 모델 표시 1({{AI_NAME}} v3) + 숨김 14 · 2단계 설정(기본 코어 10 + 선택 확장 ${EXTRAS:-none})"
 echo "리포트: PASS=$PASS WARN=$WARN FAIL=$FAIL"
 [[ "$FAIL" -eq 0 ]]

@@ -17,10 +17,14 @@
 #      (Swift-Qwen4·Muse-Glimmer·Holo2-4B-4bit 등)은 삭제하지 않고 is_active=0 + meta.hidden=true 로 숨김
 #   5) scripts/verify.sh (설치 후 헬스 체크)
 #
-# 도구 구성: 내장 Python 도구 12개 + 로컬 MCP 서버 2개 = 총 14개 (외부 PC 원격 제어 도구 제외)
-#   - 내장 14: ask_glimmer, find_ui_coord, image_gen, image_edit, image_gen_qwen, image_show,
-#              video_gen, web_tools, python_exec, mac_status, doc_media_tools, info_tools
-#   - 로컬 서버 2: server:cua-driver, server:qwen-local-tools (mcpo :MCPO_PORT 하나로 묶임)
+# 도구 구성(2단계 설정): 총 16개 = 내장 14개 + 로컬 MCP 서버 2개 (외부 PC 원격 제어 도구 제외)
+#   1단계 · 기본 코어 10개 — 설치 시 전부 ON (맥 내장 SSD 256GB에서도 가능)
+#     대화·코딩: ask_glimmer
+#     조회·문서: web_tools, info_tools, mac_status, doc_media_tools, image_show
+#     눈과 손·검색: find_ui_coord, server:cua-driver, server:qwen-local-tools, personal_search
+#   2단계 · 선택 확장 6개 — 설명·체크리스트로 개별 선택, 기본 OFF
+#     1 image_gen · 2 image_edit · 3 image_gen_qwen · 4 video_gen · 5 koharu_translate · 6 python_exec
+#   - 로컬 서버 2: server:cua-driver, server:qwen-local-tools (mcpo :MCPO_PORT 하나로 묶임 · 기본 코어라 항상 활성)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -36,7 +40,8 @@ ROTATE_SECRETS=0
 USER_NAME="사용자"
 USER_ADDRESS="사용자"
 AI_NAME="큐리"
-PERMISSION_TIER="2"
+EXTRAS=""          # 2단계 선택 확장 도구 (콤마 구분 ID · 기본 없음) — 1단계 기본 코어 10개는 항상 ON
+EXTRAS_SET=0       # --config/--extras 로 명시됐는지
 MODEL_PRESET="standard"
 MODEL_DIRS="$HOME/models"
 OWUI_PORT="3000"
@@ -48,7 +53,7 @@ STATUS_PORT="8003"
 
 usage() {
   cat <<'EOF'
-Quri 설치 마법사 (도구 16개 = 내장 14개 + 로컬 MCP 서버 2개)
+Quri 설치 마법사 (2단계 설정 · 도구 16개 = 1단계 기본 코어 10개 + 2단계 선택 확장 6개)
   --apply                 실제로 반영 (없으면 DRY-RUN)
   --dry-run               변경 없이 계획만 출력 (기본)
   --non-interactive       질문 없이 --config/옵션/기본값 사용
@@ -56,10 +61,10 @@ Quri 설치 마법사 (도구 16개 = 내장 14개 + 로컬 MCP 서버 2개)
   --user-name NAME        사용자 이름
   --user-address ADDR     사용자 호칭
   --ai-name NAME          AI 이름 (기본: 큐리)
-  --tier 1|2|3            권한 단계
-                            1 = 읽기·대화 전용 안전 모드 (내장 6개 활성 · 16개 중 6개)
-                            2 = 표준 모드·추천 (내장 14개 활성 · 로컬 서버 2개는 등록만)
-                            3 = 파워 모드 (내장 14 + 로컬 서버 2 = 16개 전부 활성)
+  --extras LIST           2단계 선택 확장 도구 (기본 none · 기본 코어 10개는 항상 ON)
+                            쉼표 구분 ID 또는 체크리스트 번호(1~6), all, none
+                            1 image_gen · 2 image_edit · 3 image_gen_qwen
+                            4 video_gen · 5 koharu_translate · 6 python_exec
   --preset lite|standard|full
   --model-dir DIR         모델 루트 폴더 (여러 번 지정 가능)
   --port-owui N           Open WebUI 포트 (기본 3000)
@@ -67,7 +72,7 @@ Quri 설치 마법사 (도구 16개 = 내장 14개 + 로컬 MCP 서버 2개)
   --port-holo2 N          Holo2 워커 포트 (기본 8766)
   --port-mcpo N           mcpo 로컬 MCP 서버 포트 (server:cua-driver · server:qwen-local-tools, 기본 8001)
   --port-image N          이미지 서버 포트 (기본 8444)
-  --port-status N         상태 페이지 포트 (기본 8003)
+  --port-status N         상태 페이지 포트 (기본 8003 · mac_status 도구가 http://127.0.0.1:<N>/api/status 를 읽음)
   --allow-port-conflict   포트 충돌이 있어도 적용 강행
   --rotate-secrets        기존 비밀값 파일을 새 랜덤 값으로 교체
   -h, --help
@@ -98,7 +103,7 @@ load_config() {
       USER_NAME) USER_NAME="$val" ;;
       USER_ADDRESS) USER_ADDRESS="$val" ;;
       AI_NAME) AI_NAME="$val" ;;
-      PERMISSION_TIER) PERMISSION_TIER="$val" ;;
+      EXTRAS) EXTRAS="$val"; EXTRAS_SET=1 ;;
       MODEL_PRESET) MODEL_PRESET="$val" ;;
       MODEL_DIRS) MODEL_DIRS="$val" ;;
       OWUI_PORT) OWUI_PORT="$val" ;;
@@ -128,7 +133,7 @@ while [[ $# -gt 0 ]]; do
     --user-name) USER_NAME="${2:-}"; shift 2 ;;
     --user-address) USER_ADDRESS="${2:-}"; shift 2 ;;
     --ai-name) AI_NAME="${2:-}"; shift 2 ;;
-    --tier) PERMISSION_TIER="${2:-}"; shift 2 ;;
+    --extras) EXTRAS="${2:-}"; EXTRAS_SET=1; shift 2 ;;
     --preset) MODEL_PRESET="${2:-}"; shift 2 ;;
     --model-dir) MODEL_DIR_LIST+=("${2:-}"); shift 2 ;;
     --port-owui) OWUI_PORT="${2:-}"; shift 2 ;;
@@ -158,6 +163,38 @@ else
   IFS="$OLDIFS"
 fi
 
+# EXTRAS 정규화: none/빈값 → "", all → 6개 전부, 체크리스트 번호(1~6) 또는 도구 ID 허용
+normalize_extras() {
+  python3 - "$1" <<'PY'
+import sys
+OPT = ["image_gen", "image_edit", "image_gen_qwen", "video_gen", "koharu_translate", "python_exec"]
+raw = (sys.argv[1] if len(sys.argv) > 1 else "").strip().lower()
+if not raw or raw in ("none", "off", "0"):
+    print(""); sys.exit(0)
+if raw == "all":
+    print(",".join(OPT)); sys.exit(0)
+sel = set()
+for tok in raw.replace(";", ",").replace(" ", ",").split(","):
+    tok = tok.strip()
+    if not tok or tok in ("none", "off"):
+        continue
+    if tok == "all":
+        sel.update(OPT); continue
+    if tok.isdigit():
+        i = int(tok)
+        if 1 <= i <= len(OPT):
+            sel.add(OPT[i - 1]); continue
+        sys.stderr.write("ERROR: 선택 도구 번호가 범위를 벗어났습니다: %s (1~%d)\n" % (tok, len(OPT))); sys.exit(2)
+    if tok in OPT:
+        sel.add(tok); continue
+    sys.stderr.write("ERROR: 알 수 없는 선택 도구: %s (가능: %s | all | none)\n" % (tok, ", ".join(OPT))); sys.exit(2)
+print(",".join(t for t in OPT if t in sel))
+PY
+}
+extras_count() { python3 -c 'import sys; print(len([x for x in sys.argv[1].split(",") if x]))' "$1"; }
+if ! EXTRAS_CSV="$(normalize_extras "$EXTRAS")"; then exit 2; fi
+EXTRAS_COUNT="$(extras_count "$EXTRAS_CSV")"
+
 # 대화형 입력 도우미
 ask() {
   # $1=변수명 $2=질문 $3=기본값
@@ -184,17 +221,39 @@ ask USER_ADDRESS "  사용자 호칭 (예: 길동아, 홍길동 님)" "$USER_ADD
 echo "[2/6] AI 이름"
 ask AI_NAME "  AI 이름" "$AI_NAME"
 
-# ---------- [3/6] 권한 3단계 ----------
-echo "[3/6] 사용 권한 3단계 (도구 16개 = 내장 14개 + 로컬 MCP 서버 2개)"
-echo "  1) 읽기·대화 전용 안전 모드 — 6/14 활성"
-echo "     켜짐(내장 6): ask_glimmer, image_show, web_tools, info_tools, mac_status, doc_media_tools"
-echo "     꺼짐(8): image_gen, image_edit, image_gen_qwen, video_gen, find_ui_coord, python_exec, server:cua-driver, server:qwen-local-tools"
-echo "  2) 되돌리기 쉬운 로컬 작업 허용 표준 모드 (추천) — 14/16 활성"
-echo "     켜짐(내장 14 전부): ask_glimmer, find_ui_coord, image_gen, image_edit, image_gen_qwen, image_show, video_gen, web_tools, python_exec, mac_status, doc_media_tools, info_tools, koharu_translate, personal_search"
-echo "     꺼짐(로컬 서버 2): server:cua-driver, server:qwen-local-tools — mcpo에 등록만 되고 비활성(위험 명령은 확인)"
-echo "  3) 셸·화면 제어 포함 파워 모드 — 16/16 활성"
-echo "     켜짐(내장 14 + 로컬 서버 2): 위 14개 + server:cua-driver, server:qwen-local-tools"
-ask PERMISSION_TIER "  선택 (1/2/3)" "$PERMISSION_TIER"
+# ---------- [3/6] 도구 구성: 1단계 기본 코어 10개 + 2단계 선택 확장 체크리스트 ----------
+echo
+echo "[3/6] 도구 구성 — 도구 16개 = 1단계 기본 코어 10개 + 2단계 선택 확장 6개"
+echo "  ■ 1단계 · 기본 코어 10개 — 설치 시 전부 ON (맥 내장 SSD · 256GB에서도 가능)"
+echo "      대화·코딩      ask_glimmer"
+echo "      조회·문서      web_tools, info_tools, mac_status, doc_media_tools, image_show"
+echo "      눈과 손·검색   find_ui_coord, server:cua-driver, server:qwen-local-tools, personal_search"
+echo
+if [[ -n "$EXTRAS_CSV" ]]; then
+  echo "  ■ 2단계 · 선택 확장 6개 — 현재 선택: $EXTRAS_CSV"
+else
+  echo "  □ 2단계 · 선택 확장 6개 — 체크리스트 (기본 모두 OFF)"
+fi
+echo "      [1] image_gen        Z-Image 이미지 생성        (추가 모델 필요 · 약 7.7GB)"
+echo "      [2] image_edit       Qwen 이미지 편집          (추가 모델 필요 · 약 17.8GB)"
+echo "      [3] image_gen_qwen   Qwen 이미지 생성          (추가 모델 필요 · 약 17.8GB)"
+echo "      [4] video_gen        LTX 영상 생성 + 업스케일  (외장 SSD 권장 · 약 150GB)"
+echo "      [5] koharu_translate Koharu 0.128.0 만화 번역  (별도 앱 + 캐시 필요 · 약 1GB)"
+echo "      [6] python_exec      로컬 파이썬 코드 실행     (추가 모델 없음)"
+if is_tty && [[ "$EXTRAS_SET" -eq 0 ]]; then
+  echo
+  echo "  설치할 선택 도구 번호를 입력하세요. (예: 1,4 · 전부: all · 기본 모두 OFF로 건너뛰기: Enter)"
+  read -r -p "  선택 [Enter=없음]: " _ex_ans || true
+  if [[ -n "$_ex_ans" ]]; then
+    if ! EXTRAS_CSV="$(normalize_extras "$_ex_ans")"; then exit 2; fi
+    EXTRAS_COUNT="$(extras_count "$EXTRAS_CSV")"
+  fi
+fi
+if [[ -n "$EXTRAS_CSV" ]]; then
+  echo "  → 활성 도구: $((10 + EXTRAS_COUNT))/16 (기본 코어 10개 + 선택 확장 $EXTRAS_COUNT개: $EXTRAS_CSV)"
+else
+  echo "  → 활성 도구: 10/16 (기본 코어 10개만 · 선택 확장 6개는 모두 OFF)"
+fi
 
 # ---------- [4/6] 모델 프리셋 · 경로 ----------
 echo "[4/6] 모델 프리셋·경로"
@@ -214,7 +273,6 @@ if is_tty; then
 fi
 
 # 입력 검증
-case "$PERMISSION_TIER" in 1|2|3) ;; *) echo "ERROR: 권한 단계는 1,2,3 중 하나여야 합니다: $PERMISSION_TIER" >&2; exit 2 ;; esac
 case "$MODEL_PRESET" in lite|standard|full) ;; *) echo "ERROR: 프리셋은 lite, standard, full 중 하나여야 합니다: $MODEL_PRESET" >&2; exit 2 ;; esac
 for p in "$OWUI_PORT" "$OMLX_PORT" "$HOLO2_PORT" "$MCPO_PORT" "$IMAGE_PORT" "$STATUS_PORT"; do
   if ! [[ "$p" =~ ^[0-9]+$ ]] || (( p < 1 || p > 65535 )); then echo "ERROR: 잘못된 포트: $p" >&2; exit 2; fi
@@ -335,11 +393,7 @@ fi
 echo "  로컬 MCP 서버 2개 (mcpo :$MCPO_PORT 하나로 묶음, bearer 키는 위 파일의 MCPO_API_KEY):"
 echo "    · server:cua-driver       → http://127.0.0.1:$MCPO_PORT/cua-driver"
 echo "    · server:qwen-local-tools → http://127.0.0.1:$MCPO_PORT/qwen-local-tools"
-if [[ "$PERMISSION_TIER" == "3" ]]; then
-  echo "    활성: 3단계(파워 모드) — 두 서버 모두 켜짐"
-else
-  echo "    활성: ${PERMISSION_TIER}단계 — 두 서버 모두 등록만 되고 비활성 (3단계에서 켜짐)"
-fi
+echo "    활성: 1단계 기본 코어 — 두 서버 모두 켜짐 (enable=true)"
 if is_tty; then
   echo "  원하면 기존 환경변수 OMLX_API_KEY 등을 직접 넣을 수 있지만, 기본은 자동 랜덤 생성입니다."
 fi
@@ -348,27 +402,49 @@ fi
 MODEL_ROOT="${MODEL_DIRS_ARR[0]}"
 MODEL_ROOT="${MODEL_ROOT/#\~/$HOME}"
 AI_SSD_DIR="${AI_SSD_DIR:-$(dirname "${MODEL_DIRS_ARR[1]:-/Volumes/AI_SSD/models}")}"
-TIER_NAME="표준 모드"
-[[ "$PERMISSION_TIER" == "1" ]] && TIER_NAME="읽기·대화 전용 안전 모드"
-[[ "$PERMISSION_TIER" == "3" ]] && TIER_NAME="파워 모드"
 IMAGE_BASE_URL="http://127.0.0.1:$IMAGE_PORT"
 CUA_DRIVER_BIN="$HOME/.local/bin/cua-driver"
 QURI_SERVERS_DIR="$QURI_DIR/servers"
 TTS_PORT="8012"
+PERMISSION_SECTION_FILE="$TMP_DIR/permission_section.md"
+
+build_permission_section() {
+  # permission_core.md 템플릿 + 선택 확장 목록 → 시스템 프롬프트용 권한·도구 안내 문구
+  python3 - "$TEMPLATES_DIR/permission_core.md" "$EXTRAS_CSV" "$PERMISSION_SECTION_FILE" <<'PY'
+import sys
+tpl_path, extras_csv, out_path = sys.argv[1], sys.argv[2], sys.argv[3]
+OPT = ["image_gen", "image_edit", "image_gen_qwen", "video_gen", "koharu_translate", "python_exec"]
+CORE_BUILTIN = ["ask_glimmer", "web_tools", "info_tools", "mac_status", "doc_media_tools", "image_show", "find_ui_coord", "personal_search"]
+on = [t for t in OPT if t in set(x for x in extras_csv.split(",") if x)]
+off = [t for t in OPT if t not in on]
+core_txt = ", ".join("`%s`" % t for t in CORE_BUILTIN) + ", `server:cua-driver`(화면·창 읽기/클릭/입력), `server:qwen-local-tools`(제한된 파일 도구·허용 명령/셸)"
+parts = ["기본 코어 10개: " + core_txt]
+if on:
+    parts.append("선택 확장 %d개: %s" % (len(on), ", ".join("`%s`" % t for t in on)))
+else:
+    parts.append("선택 확장 0개")
+tpl = open(tpl_path, "r", encoding="utf-8").read()
+tpl = tpl.replace("{{ACTIVE_TOOL_COUNT}}", str(10 + len(on)))
+tpl = tpl.replace("{{ACTIVE_TOOLS_LIST}}", " / ".join(parts))
+tpl = tpl.replace("{{EXTRAS_OFF_COUNT}}", str(len(off)))
+tpl = tpl.replace("{{EXTRAS_OFF_LIST}}", (", ".join("`%s`" % t for t in off) + " — 필요하면 --extras 로 언제든 켤 수 있다.") if off else "없음 (선택 확장 6개 모두 활성)")
+open(out_path, "w", encoding="utf-8").write(tpl)
+PY
+}
+build_permission_section
 
 render_file() {
   # $1=src $2=dest
-  python3 - "$1" "$2" "$USER_NAME" "$USER_ADDRESS" "$AI_NAME" "$PERMISSION_TIER" "$MODEL_ROOT" "$OWUI_PORT" "$OMLX_PORT" "$HOLO2_PORT" "$MCPO_PORT" "$SECRET_FILE" "$TEMPLATES_DIR/permission_tier_${PERMISSION_TIER}.md" "$IMAGE_BASE_URL" "$STATUS_PORT" "$LTX25_MODEL_DIR" "$LTX10EROS_MODEL_DIR" "$GEMMA3_DIR" "$CUA_DRIVER_BIN" "$QURI_SERVERS_DIR" "$TTS_PORT" "$AI_SSD_DIR" <<'PY'
+  python3 - "$1" "$2" "$USER_NAME" "$USER_ADDRESS" "$AI_NAME" "$MODEL_ROOT" "$OWUI_PORT" "$OMLX_PORT" "$HOLO2_PORT" "$MCPO_PORT" "$SECRET_FILE" "$PERMISSION_SECTION_FILE" "$IMAGE_BASE_URL" "$STATUS_PORT" "$LTX25_MODEL_DIR" "$LTX10EROS_MODEL_DIR" "$GEMMA3_DIR" "$CUA_DRIVER_BIN" "$QURI_SERVERS_DIR" "$TTS_PORT" "$AI_SSD_DIR" <<'PY'
 import sys
 src, dst = sys.argv[1], sys.argv[2]
-(user_name, user_addr, ai_name, tier, model_root, owui, omlx, holo2, mcpo, key_file, tier_file,
- image_base_url, status_port, ltx25, ltx10, gemma3, cua_bin, servers_dir, tts_port, ai_ssd_dir) = sys.argv[3:23]
+(user_name, user_addr, ai_name, model_root, owui, omlx, holo2, mcpo, key_file, perm_file,
+ image_base_url, status_port, ltx25, ltx10, gemma3, cua_bin, servers_dir, tts_port, ai_ssd_dir) = sys.argv[3:22]
 text = open(src, "r", encoding="utf-8").read()
 rep = {
     "{{USER_NAME}}": user_name,
     "{{USER_ADDRESS}}": user_addr,
     "{{AI_NAME}}": ai_name,
-    "{{PERMISSION_TIER}}": tier,
     "{{MODEL_ROOT}}": model_root,
     "{{OWUI_PORT}}": owui,
     "{{OMLX_PORT}}": omlx,
@@ -387,9 +463,9 @@ rep = {
 }
 for k, v in rep.items():
     text = text.replace(k, v)
-if "{{PERMISSION_TIER_SECTION}}" in text:
-    tier_txt = open(tier_file, "r", encoding="utf-8").read().strip()
-    text = text.replace("{{PERMISSION_TIER_SECTION}}", tier_txt)
+if "{{PERMISSION_SECTION}}" in text:
+    perm_txt = open(perm_file, "r", encoding="utf-8").read().strip()
+    text = text.replace("{{PERMISSION_SECTION}}", perm_txt)
 open(dst, "w", encoding="utf-8").write(text)
 PY
 }
@@ -444,12 +520,13 @@ echo
 echo "----- 적용 계획 -----"
 echo "  사용자: $USER_NAME (호칭: $USER_ADDRESS)"
 echo "  AI 이름: $AI_NAME"
-echo "  권한: ${PERMISSION_TIER}단계 — $TIER_NAME"
-TIER_ON="6/16 (내장 6: ask_glimmer, image_show, web_tools, info_tools, mac_status, doc_media_tools)"
-[[ "$PERMISSION_TIER" == "2" ]] && TIER_ON="14/16 (내장 14개 전부 · 로컬 서버 2개는 등록만 비활성)"
-[[ "$PERMISSION_TIER" == "3" ]] && TIER_ON="16/16 (내장 14개 + 로컬 서버 2개 전부)"
+echo "  도구 구성: 1단계 기본 코어 10개(전부 ON) + 2단계 선택 확장 ${EXTRAS_COUNT}/6 (${EXTRAS_CSV:-없음})"
 echo "  도구: 내장 14개 + 로컬 MCP 서버 2개 = 16개 (외부 PC 원격 제어 도구 제외)"
-echo "  권한 ${PERMISSION_TIER}단계 활성 도구: $TIER_ON"
+if [[ -n "$EXTRAS_CSV" ]]; then
+  echo "  활성 도구: $((10 + EXTRAS_COUNT))/16 — 기본 코어 10개 + 선택 확장: $EXTRAS_CSV"
+else
+  echo "  활성 도구: 10/16 — 기본 코어 10개만 (선택 확장 6개는 모두 OFF)"
+fi
 echo "  로컬 서버: server:cua-driver · server:qwen-local-tools → http://127.0.0.1:$MCPO_PORT/{cua-driver,qwen-local-tools}"
 echo "             API 키: $SECRET_FILE 의 MCPO_API_KEY (자동 랜덤 생성 · chmod 600)"
 echo "  프리셋: $MODEL_PRESET · 모델 루트: ${MODEL_DIRS_ARR[*]}"
@@ -584,7 +661,7 @@ if [[ "$MODE" == "apply" ]]; then
     echo "USER_NAME=\"$USER_NAME\""
     echo "USER_ADDRESS=\"$USER_ADDRESS\""
     echo "AI_NAME=\"$AI_NAME\""
-    echo "PERMISSION_TIER=\"$PERMISSION_TIER\""
+    echo "EXTRAS=\"$EXTRAS_CSV\""
     echo "MODEL_PRESET=\"$MODEL_PRESET\""
     echo "MODEL_DIRS=\"$(IFS=:; echo "${MODEL_DIRS_ARR[*]}")\""
     echo "OWUI_PORT=\"$OWUI_PORT\""
@@ -597,13 +674,13 @@ if [[ "$MODE" == "apply" ]]; then
   chmod 600 "$QURI_DIR/install.env"
   echo "  저장: $QURI_DIR/install.env"
   echo "  힌트: Open WebUI 실행 시 WEBUI_SECRET_KEY 를 위 파일에서 불러오세요."
-  echo "  로컬 MCP 서버(3단계): CuaDriver.app 설치 후 bash ~/.quri/servers/run-mcpo.sh 로 mcpo(:$MCPO_PORT)를 실행하세요."
+  echo "  로컬 MCP 서버(기본 코어): CuaDriver.app 설치 후 bash ~/.quri/servers/run-mcpo.sh 로 mcpo(:$MCPO_PORT)를 실행하세요."
 fi
 
 # ---------- register_owui.py ----------
 echo
 echo "[DB] Open WebUI 클린 시드 등록"
-REG_ARGS=(--tier "$PERMISSION_TIER" --secrets-file "$SECRET_FILE" --seed "$QURI_DIR/owui_seed.json" --system-prompt "$QURI_DIR/system_prompt.md")
+REG_ARGS=(--extras "${EXTRAS_CSV:-none}" --secrets-file "$SECRET_FILE" --seed "$QURI_DIR/owui_seed.json" --system-prompt "$QURI_DIR/system_prompt.md")
 if [[ "$MODE" == "apply" ]]; then
   set +e
   python3 "$SCRIPT_DIR/register_owui.py" "${REG_ARGS[@]}" --apply
@@ -613,8 +690,8 @@ if [[ "$MODE" == "apply" ]]; then
   echo "  모델 드롭다운: {{AI_NAME}} v3 1개만 표시 (나머지 모델은 is_active=0 + meta.hidden=true 로 숨김 · 삭제 없음)"
 else
   # DRY-RUN: 렌더 결과가 임시 폴더에 있으므로 --home/$TMP 로 안내하지 않고, 실제 홈 기준 예정만 보여준다.
-  echo "  (DRY-RUN) 적용 시 실행: python3 scripts/register_owui.py --apply --tier $PERMISSION_TIER"
-  echo "  (DRY-RUN) 등록 대상: 함수 3종, 내장 도구 12종(권한 단계에 따라 활성/비활성), 로컬 MCP 서버 2종(3단계에서 활성), 모델 표시 1종({{AI_NAME}} v3) + 숨김 $(python3 -c "import json;d=json.load(open('$TEMPLATES_DIR/owui_seed.json'));print(sum(1 for v in d.get('models',{}).values() if int(v.get('is_active',1))==0))")행, 설정 $(python3 -c "import json;print(len(json.load(open('$TEMPLATES_DIR/owui_seed.json'))['config']))")개"
+  echo "  (DRY-RUN) 적용 시 실행: python3 scripts/register_owui.py --apply --extras ${EXTRAS_CSV:-none}"
+  echo "  (DRY-RUN) 등록 대상: 함수 3종, 내장 도구 14종(기본 코어 8 + 선택 확장 ${EXTRAS_COUNT}), 로컬 MCP 서버 2종(기본 코어 · 활성), 모델 표시 1종({{AI_NAME}} v3) + 숨김 $(python3 -c "import json;d=json.load(open('$TEMPLATES_DIR/owui_seed.json'));print(sum(1 for v in d.get('models',{}).values() if int(v.get('is_active',1))==0))")행, 설정 $(python3 -c "import json;print(len(json.load(open('$TEMPLATES_DIR/owui_seed.json'))['config']))")개"
 fi
 
 # ---------- verify.sh ----------
@@ -630,7 +707,7 @@ echo
 echo "=============================================================="
 if [[ "$MODE" == "apply" ]]; then
   echo " 설치 단계 완료. 다음: Open WebUI / oMLX / Holo2 워커를 실행하고,"
-  echo "   3단계(파워 모드)면 bash ~/.quri/servers/run-mcpo.sh 로 로컬 MCP 서버 2개(cua-driver · qwen-local-tools)를 켠 뒤"
+  echo "   기본 코어의 로컬 MCP 서버 2개는 bash ~/.quri/servers/run-mcpo.sh 로 켠 뒤"
   echo "   bash scripts/verify.sh 로 헬스 체크하세요."
 else
   echo " DRY-RUN 완료: 아무것도 변경하지 않았습니다."

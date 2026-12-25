@@ -6,15 +6,15 @@ register_owui.py — 클린 Open WebUI 시드/등록 스크립트 (개인 DB 복
 사용자의 Open WebUI SQLite DB(~/.open-webui/webui.db)에 등록/갱신한다.
 
 도구 구성 (총 16개 = 내장 14개 + 로컬 MCP 서버 2개, 외부 PC 원격 제어 도구 제외)
-  - 내장 Python 도구 14종: ask_glimmer, find_ui_coord, image_gen, image_edit,
-    image_gen_qwen, image_show, video_gen, web_tools, python_exec, mac_status,
-    doc_media_tools, info_tools, koharu_translate, personal_search
-  - 로컬 MCP 서버 2종(tool_server.connections): server:cua-driver, server:qwen-local-tools
-권한 단계별 활성 도구
-  1단계(안전) : 내장 6개 (ask_glimmer, image_show, web_tools, info_tools, mac_status, doc_media_tools)
-  2단계(표준) : 내장 14개 전부 (로컬 서버 2개는 등록만 되고 비활성)
-  3단계(파워) : 내장 14개 + 로컬 서버 2개 = 16개 전부 활성
-  always_loaded(상시 로드) : 1단계 5개 · 2단계 7개 · 3단계 12개(읽기 GUI 2 + read_file/list_directory + find_ui_coord 포함, 쓰기 GUI 11개는 deferred 유지)
+  - 1단계 · 기본 코어 10개 (설치 시 항상 ON · 맥 내장 SSD 기준)
+      대화·코딩 : ask_glimmer
+      조회·문서 : web_tools, info_tools, mac_status, doc_media_tools, image_show
+      눈과 손·검색 : find_ui_coord, server:cua-driver, server:qwen-local-tools, personal_search
+  - 2단계 · 선택 확장 6개 (기본 OFF · --extras 로 개별 선택)
+      image_gen, image_edit, image_gen_qwen, video_gen, koharu_translate, python_exec
+  - 내장 Python 도구 14종: 위 8개 코어 + 선택 6개
+  - 로컬 MCP 서버 2종(tool_server.connections): server:cua-driver, server:qwen-local-tools — 기본 코어라 항상 활성(enable=true)
+  always_loaded(상시 로드) : 기본 코어 11개(읽기 GUI 2 + read_file/list_directory + find_ui_coord + run_shell 포함, 쓰기 GUI 11개는 deferred 유지) + python_exec 선택 시 run_python 1개 추가
   설정 : tools.output_max_chars 12000 · chat.context_compaction 26000 tokens / 20% · defer_threshold 350
   사용자 설정 : seed 의 user_settings(ui.collapseIntermediateSteps=true · 중간 단계 접기)를 관리자 user.settings JSON 에 병합
   모델 : 드롭다운에는 {{AI_NAME}} v3(smart_router_v3) 1개만 표시. 나머지 모델 행(oMLX raw 노출
@@ -26,16 +26,20 @@ register_owui.py — 클린 Open WebUI 시드/등록 스크립트 (개인 DB 복
 - --dry-run 은 DB를 읽기 전용으로 열어 변경 예정만 출력한다.
 - 관리자 계정(user 테이블)은 직접 만들지 않는다. Open WebUI를 한 번 실행해
   관리자 계정을 만든 뒤 이 스크립트를 --apply 로 실행한다.
+- 선택 확장 도구는 --extras 로 언제든 다시 등록할 수 있다(예: --extras image_gen,video_gen · all · none).
 
 사용 예:
   python3 scripts/register_owui.py --dry-run
-  python3 scripts/register_owui.py --apply --tier 2
+  python3 scripts/register_owui.py --apply
+  python3 scripts/register_owui.py --apply --extras image_gen,video_gen
+  python3 scripts/register_owui.py --apply --extras all
 """
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import re
 import sqlite3
 import sys
 import time
@@ -50,29 +54,72 @@ BUILTIN_TOOL_IDS = [
     "image_show", "video_gen", "web_tools", "python_exec", "mac_status",
     "doc_media_tools", "info_tools", "koharu_translate", "personal_search",
 ]
-TIER1_TOOL_IDS = [
-    "ask_glimmer", "image_show", "web_tools", "info_tools", "mac_status", "doc_media_tools",
+# 1단계 · 기본 코어 10개 (내장 8 + 로컬 MCP 서버 2) — 설치 시 항상 ON
+CORE_BUILTIN_TOOL_IDS = [
+    "ask_glimmer", "web_tools", "info_tools", "mac_status", "doc_media_tools",
+    "image_show", "find_ui_coord", "personal_search",
 ]
 LOCAL_SERVER_TOOL_IDS = ["server:cua-driver", "server:qwen-local-tools"]
+CORE_TOOL_IDS = CORE_BUILTIN_TOOL_IDS + LOCAL_SERVER_TOOL_IDS  # 10
+# 2단계 · 선택 확장 6개 (기본 OFF · 표시 순서 = 체크리스트 번호 1~6)
+OPTIONAL_TOOL_IDS = [
+    "image_gen", "image_edit", "image_gen_qwen", "video_gen", "koharu_translate", "python_exec",
+]
 ALL_TOOL_IDS = BUILTIN_TOOL_IDS + LOCAL_SERVER_TOOL_IDS  # 16
 
-ALWAYS_LOADED_TIER = {
-    1: {"update_memory", "web_search", "web_fetch", "get_mac_status", "ask_glimmer"},
-    2: {"update_memory", "web_search", "web_fetch", "run_python", "get_mac_status",
-        "ask_glimmer", "find_ui_coord"},
-    3: {"update_memory", "web_search", "web_fetch", "run_python", "get_mac_status",
-        "ask_glimmer", "tool_run_shell_post", "find_ui_coord",
-        "tool_list_windows_post", "tool_get_window_state_post",
-        "tool_read_file_post", "tool_list_directory_post"},
+# always_loaded(상시 로드): 기본 코어에 해당하는 이름 11개(쓰기 GUI 11개는 deferred 유지)
+CORE_ALWAYS_LOADED = {
+    "update_memory", "web_search", "web_fetch", "get_mac_status", "ask_glimmer",
+    "tool_run_shell_post", "find_ui_coord",
+    "tool_list_windows_post", "tool_get_window_state_post",
+    "tool_read_file_post", "tool_list_directory_post",
+}
+# 선택 확장 도구가 추가로 상시 로드하는 이름
+OPTIONAL_ALWAYS_LOADED = {
+    "python_exec": {"run_python"},
 }
 
 
-def active_tool_ids(tier: int) -> list[str]:
-    if tier == 1:
-        return list(TIER1_TOOL_IDS)
-    if tier == 2:
-        return list(BUILTIN_TOOL_IDS)
-    return list(ALL_TOOL_IDS)
+def parse_extras(spec: str) -> set[str]:
+    """선택 확장 목록 파싱: 'none'/'all' 또는 쉼표·공백 구분(ID 또는 번호 1~6)."""
+    s = (spec or "").strip()
+    if not s or s.lower() in ("none", "off", "0"):
+        return set()
+    if s.lower() == "all":
+        return set(OPTIONAL_TOOL_IDS)
+    out: set[str] = set()
+    for tok in re.split(r"[,;\s]+", s):
+        if not tok:
+            continue
+        low = tok.lower()
+        if low in ("none", "off"):
+            continue
+        if low == "all":
+            out.update(OPTIONAL_TOOL_IDS)
+            continue
+        if tok.isdigit():
+            idx = int(tok)
+            if 1 <= idx <= len(OPTIONAL_TOOL_IDS):
+                out.add(OPTIONAL_TOOL_IDS[idx - 1])
+                continue
+            raise ValueError(f"선택 도구 번호가 범위를 벗어났습니다: {tok} (1~{len(OPTIONAL_TOOL_IDS)})")
+        if tok in OPTIONAL_TOOL_IDS:
+            out.add(tok)
+            continue
+        raise ValueError(
+            "알 수 없는 선택 도구: " + tok +
+            " (가능: " + ", ".join(OPTIONAL_TOOL_IDS) + " | all | none)"
+        )
+    return out
+
+
+def extras_csv(extras: set[str]) -> str:
+    """정규 순서(체크리스트 1~6)의 쉼표 구분 문자열."""
+    return ",".join(t for t in OPTIONAL_TOOL_IDS if t in extras)
+
+
+def active_tool_ids(extras: set[str]) -> list[str]:
+    return list(CORE_TOOL_IDS) + [t for t in OPTIONAL_TOOL_IDS if t in extras]
 
 
 def load_secrets(path: Path) -> dict:
@@ -132,7 +179,7 @@ def resolve_home_file(home: Path, rel: str) -> Path:
     return home / rel
 
 
-def build_plan(seed: dict, home: Path, system_prompt_path: Path, tier: int):
+def build_plan(seed: dict, home: Path, system_prompt_path: Path, extras: set[str]):
     """계산 단계: 파일 존재 확인 + 등록 객체 목록 구성."""
     errors = []
     plan = {"functions": [], "tools": [], "models": [], "config": [], "user_settings": {}}
@@ -145,7 +192,7 @@ def build_plan(seed: dict, home: Path, system_prompt_path: Path, tier: int):
         if "{{" in system_prompt and "}}" in system_prompt:
             errors.append("시스템 프롬프트에 치환되지 않은 플레이스홀더가 남아 있습니다.")
 
-    active = active_tool_ids(tier)
+    active = active_tool_ids(extras)
     active_set = set(active)
 
     for fid, meta in seed["functions"].items():
@@ -225,15 +272,18 @@ def build_plan(seed: dict, home: Path, system_prompt_path: Path, tier: int):
 
     for k, v in seed.get("config", {}).items():
         if k == "tool_server.connections" and isinstance(v, list):
-            # 로컬 MCP 서버 2개 연결: 3단계에서만 enable=true, 1·2단계는 등록만(비활성)
+            # 로컬 MCP 서버 2개는 1단계 기본 코어 — 활성 도구에 포함되면 enable=true(기본 항상 활성)
             conns = []
             for c in v:
                 c2 = json.loads(json.dumps(c))
-                c2.setdefault("config", {})["enable"] = (tier == 3)
+                sid = "server:" + str((c2.get("info") or {}).get("id") or "")
+                c2.setdefault("config", {})["enable"] = (sid in active_set)
                 conns.append(c2)
             plan["config"].append({"key": k, "value": json.dumps(conns, ensure_ascii=False)})
         elif k == "chat.tool_search.always_loaded" and isinstance(v, list):
-            allowed = ALWAYS_LOADED_TIER.get(tier, set())
+            allowed = set(CORE_ALWAYS_LOADED)
+            for tid in extras:
+                allowed.update(OPTIONAL_ALWAYS_LOADED.get(tid, set()))
             plan["config"].append({"key": k, "value": json.dumps([n for n in v if n in allowed], ensure_ascii=False)})
         else:
             plan["config"].append({"key": k, "value": json.dumps(v, ensure_ascii=False)})
@@ -252,7 +302,7 @@ def main(argv=None) -> int:
     ap.add_argument("--pack-dir", default=str(PACK_DIR_DEFAULT))
     ap.add_argument("--system-prompt", default=os.path.expanduser("~/.quri/system_prompt.md"))
     ap.add_argument("--secrets-file", default=os.path.expanduser("~/.quri/secrets.env"))
-    ap.add_argument("--tier", type=int, choices=[1, 2, 3], default=2)
+    ap.add_argument("--extras", default="", help="선택 확장 도구: 쉼표 구분 ID(또는 번호 1~6) · all · none (기본 none)")
     ap.add_argument("--admin-email", default=None)
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
@@ -268,13 +318,18 @@ def main(argv=None) -> int:
             seed_path = alt
     sys_prompt = Path(os.path.expanduser(args.system_prompt))
     secrets = load_secrets(Path(os.path.expanduser(args.secrets_file)))
+    try:
+        extras = parse_extras(args.extras)
+    except ValueError as e:
+        print(f"ERROR: --extras 값 오류: {e}")
+        return 2
 
-    print(f"[register_owui] mode={'APPLY' if apply else 'DRY-RUN'} tier={args.tier} db={db_path}")
+    print(f"[register_owui] mode={'APPLY' if apply else 'DRY-RUN'} extras={extras_csv(extras) or 'none'} db={db_path}")
     if not seed_path.exists():
         print(f"ERROR: 시드 파일 없음: {seed_path}")
         return 2
     seed = read_seed(seed_path, secrets)
-    plan, errors = build_plan(seed, home, sys_prompt, args.tier)
+    plan, errors = build_plan(seed, home, sys_prompt, extras)
     if errors:
         for e in errors:
             print("  ERROR:", e)
@@ -443,15 +498,16 @@ def main(argv=None) -> int:
     elif not apply:
         print("  DRY-RUN: DB 변경 없음")
 
-    active = active_tool_ids(args.tier)
-    builtin_active = [t for t in BUILTIN_TOOL_IDS if t in set(active)]
-    local_active = [t for t in LOCAL_SERVER_TOOL_IDS if t in set(active)]
+    active = active_tool_ids(extras)
+    active_set = set(active)
+    builtin_active = [t for t in BUILTIN_TOOL_IDS if t in active_set]
+    local_active = [t for t in LOCAL_SERVER_TOOL_IDS if t in active_set]
     vis_models = [m["id"] for m in plan["models"] if int(m["is_active"]) == 1]
     hid_models = [m["id"] for m in plan["models"] if int(m["is_active"]) == 0]
     print(f"  요약: 내장 도구 {len(plan['tools'])}/14 등록 (활성 {len(builtin_active)}) · "
           f"로컬 서버 {len(LOCAL_SERVER_TOOL_IDS)}/2 등록 (활성 {len(local_active)}) · "
           f"함수 {len(plan['functions'])}/3 · 모델 표시 {len(vis_models)}/{len(plan['models'])} ({vis_models}) "
-          f"· 숨김 {len(hid_models)} · 권한 {args.tier}단계 활성 {len(active)}/16")
+          f"· 숨김 {len(hid_models)} · 기본 코어 10/10 + 선택 확장 {len(extras)}/6 = 활성 {len(active)}/16")
     if conn is not None:
         conn.close()
     return 0
