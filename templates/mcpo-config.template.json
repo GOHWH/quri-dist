@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "cua-driver": {
+      "command": "{{CUA_DRIVER_BIN}}",
+      "args": [
+        "mcp"
+      ]
+    },
+    "qwen-local-tools": {
+      "command": "/usr/bin/python3",
+      "args": [
+        "{{QURI_SERVERS_DIR}}/qwen_local_tools.py"
+      ]
+    }
+  }
+}

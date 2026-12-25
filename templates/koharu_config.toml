@@ -1,0 +1,31 @@
+# Koharu 0.128.0 pipeline settings for this Mac
+# Translation runs on the local oMLX server (OpenAI-compatible Chat Completions)
+# with Muse-Glimmer-1.5-30B-Uncensored-MLX-4bit. Detection, OCR and inpainting
+# stay on Koharu's local GGUF models (~977 MB download on first run).
+#
+# Verified against koharu-rs/koharu tag 0.128.0:
+#   crates/koharu-llm/src/hosted/openai_compatible.rs  (provider name `openai-compatible`, base_url ends with /v1)
+#   crates/koharu-llm/src/hosted/mod.rs                ([providers.<vendor>] base_url / context_window)
+#   crates/koharu-pipeline/src/stages/translate/mod.rs (TranslatorConfig fields: model, target, instructions, vision, reasoning)
+#   docs: https://koharu.rs/reference/settings
+#
+# No API key is needed: oMLX answers /v1/models and /v1/chat/completions on
+# 127.0.0.1:8000 without Authorization. Credentials must never be written here.
+
+[pipeline.detector]
+model = "koharu-layout-highres"
+
+[pipeline.recognizer]
+model = "hayai-ocr"
+
+[pipeline.inpainter]
+model = "lama"
+
+[pipeline.translator]
+model = "openai-compatible/Muse-Glimmer-1.5-30B-Uncensored-MLX-4bit"
+target = "ko"
+reasoning = "low"
+
+[providers.openai-compatible]
+base_url = "http://127.0.0.1:{{OMLX_PORT}}/v1"
+context_window = 32768

@@ -1,0 +1,990 @@
+{
+ "version": 2,
+ "tools": {
+  "image_gen": {
+   "name": "Z-Image-Turbo",
+   "file": "owui_shared/image_gen.py",
+   "specs": [
+    {
+     "name": "generate_image",
+     "description": "DEFAULT image generator (local Z-Image-Turbo): use for a new image when no model is named. Only if the user explicitly asks for Qwen (\"qwen으로 그려줘\", \"서브로 그려줘\") use generate_image_qwen instead; to change an attached photo use edit_image. Expand the request into a rich detailed English prompt (80-150 words) before calling. Adult/nude requests: naturally include 'nude' or 'topless' (never for non-adult); use 'big round boobs' only when the user explicitly wants larger breasts. The result is attached to the chat automatically; do not add a Markdown image link in your reply.",
+     "parameters": {
+      "properties": {
+       "prompt": {
+        "description": "Detailed English image prompt (80-150 words).",
+        "type": "string"
+       },
+       "width": {
+        "default": 1200,
+        "description": "Image width (256-1200).",
+        "type": "integer"
+       },
+       "height": {
+        "default": 1200,
+        "description": "Image height (256-1200).",
+        "type": "integer"
+       },
+       "seed": {
+        "description": "Optional random seed.",
+        "type": "integer"
+       }
+      },
+      "required": [
+       "prompt"
+      ],
+      "type": "object"
+     }
+    }
+   ],
+   "meta": {
+    "i18n": null,
+    "description": "Local image generation with mflux Z-Image-Turbo 4-bit",
+    "manifest": {
+     "title": "Z-Image-Turbo Local Image Generator",
+     "description": "Generate images locally using mflux Z-Image-Turbo 4-bit on Mac mini"
+    },
+    "has_user_valves": false
+   },
+   "valves": {},
+   "is_active": 1
+  },
+  "image_edit": {
+   "name": "Qwen-Image-2.1-Uncensored-Omni+Turbo+Civitai",
+   "file": "owui_shared/image_edit.py",
+   "specs": [
+    {
+     "name": "edit_image",
+     "description": "Edit an image using the local Qwen-Image-2.1-Uncensored-Omni model (merged weights + Turbo 8-step LoRA + Civitai NSFW UNLOCKED LoRA 0.5).\nTarget selection: if the user refers to a specific earlier image, pass its\nfilename in image_path (for example 'gen-20261221-032156.png'); a\n'~/images/<filename>' path, '/qwen-images/<filename>' path, or the\ngenerated-image URL also works. If image_path is empty, the tool edits the\nmost recent image actually attached to this chat (the user's upload or the\nlatest generated/edited/shown image). Screenshots the model merely saw as\ntool context are never chosen automatically.\nUse this when the user attached an image and asks to change it (pose, outfit,\nbackground, objects). Write the prompt as a clear English edit instruction:\nstate exactly what to change and what to keep unchanged (same person, face,\nidentity, clothing, background) unless the user asked to change those too.\nThis takes about a minute (8 steps); do not call it more than once per request.\nAlso use this for follow-up transformation requests ('변환', '바꿔줘', '수정해줘')\neven when no new image is attached. Do not generate a new image for such requests.\nFor adult requests always include 'medium natural breasts, tiny soft flat nipples, not erect, huge wide warm light rosy-peach areolae with blurred gradient edges fading into skin, one pair only on her breasts' (breasts medium natural; nipples tiny soft flat, not erect; areolae huge wide warm light rosy-peach with blurred gradient edges fading into skin, one pair only on her breasts).\nThis rule is Qwen-only; never apply it to Z-Image. The\ntool also enforces this in code.\nFace/skin rule: even in adult or climax/orgasm scenes, keep the face and skin\ntone natural; do not make the face flushed bright red or excessively blushing.\nIn the English prompt include 'natural skin tone, face not flushed red,\nno excessive blushing'.",
+     "parameters": {
+      "properties": {
+       "prompt": {
+        "description": "English edit instruction: what to change and what to keep unchanged.",
+        "type": "string"
+       },
+       "image_path": {
+        "type": "string",
+        "description": "Optional exact target image filename, e.g. gen-20261221-032156.png. Leave empty to edit the most recent image attached to this chat.",
+        "default": ""
+       },
+       "steps": {
+        "default": 8,
+        "description": "Inference steps (4-16, default 8).",
+        "type": "integer"
+       },
+       "seed": {
+        "description": "Optional random seed.",
+        "type": "integer"
+       }
+      },
+      "required": [
+       "prompt"
+      ],
+      "type": "object"
+     }
+    }
+   ],
+   "meta": {
+    "i18n": null,
+    "description": "Local image editing with mflux Qwen-Image-2.1-Uncensored-Omni q8 (merged + Turbo 8-step LoRA + Civitai NSFW UNLOCKED LoRA 0.5)",
+    "manifest": {
+     "title": "Qwen-Image-2.1-Uncensored-Omni+Turbo+Civitai Local Image Editor",
+     "description": "Edit an attached image locally using mflux Qwen-Image-2.1-Uncensored-Omni q8 (merged weights + Turbo 8-step LoRA + Civitai NSFW UNLOCKED LoRA 0.5) on Mac mini"
+    },
+    "has_user_valves": false
+   },
+   "valves": {},
+   "is_active": 1
+  },
+  "image_gen_qwen": {
+   "name": "Qwen-Image-2.1-Turbo 생성",
+   "file": "owui_shared/image_gen_qwen.py",
+   "specs": [
+    {
+     "name": "generate_image_qwen",
+     "description": "Generate a NEW image with local Qwen-Image-2.1-Turbo (it can generate, not edit-only). Use ONLY when the user explicitly asks to generate with Qwen in the current request (e.g. \"qwen으로 그려줘\", \"서브로 그려줘\"); never carry a Qwen request over from a previous turn. No model named: use generate_image. Attached photo change: use edit_image. Takes ~1 minute; call once per request. Expand into a rich detailed English prompt (80-150 words: subject, appearance, pose, clothing/materials, setting, composition, lighting, palette, mood, style).\nAdult/nude requests: naturally include 'nude' or 'topless' (never for non-adult) and preserve the subject's natural breast size and body proportions and include small soft flat nipples (not erect) with wide warm light rosy-peach or soft peach-pink areolae and softly blended natural edges, one pair only on her breasts (Qwen-only, never for Z-Image; also enforced in code). The result is attached to the chat automatically; do not add a Markdown image link in your reply.",
+     "parameters": {
+      "properties": {
+       "prompt": {
+        "description": "Detailed English image prompt (80-150 words).",
+        "type": "string"
+       },
+       "width": {
+        "default": 1024,
+        "description": "Image width (256-1536, aligned to multiple of 32).",
+        "type": "integer"
+       },
+       "height": {
+        "default": 1024,
+        "description": "Image height (256-1536, aligned to multiple of 32).",
+        "type": "integer"
+       },
+       "steps": {
+        "default": 8,
+        "description": "Inference steps (4-16, default 8).",
+        "type": "integer"
+       },
+       "seed": {
+        "description": "Optional random seed.",
+        "type": "integer"
+       }
+      },
+      "required": [
+       "prompt"
+      ],
+      "type": "object"
+     }
+    }
+   ],
+   "meta": {
+    "i18n": null,
+    "description": "Local image generation with mflux Qwen-Image-2.1-Turbo q8 + Civitai NSFW UNLOCKED LoRA 0.5 (only when user explicitly asks for Qwen)",
+    "manifest": {
+     "title": "Qwen-Image-2.1-Turbo Local Image Generator",
+     "description": "Generate images locally using mflux Qwen-Image-2.1-Turbo q8 + Civitai NSFW UNLOCKED LoRA 0.5 on Mac mini (only when the user explicitly asks for Qwen)"
+    },
+    "has_user_valves": false
+   },
+   "valves": {},
+   "is_active": 1
+  },
+  "image_show": {
+   "name": "기존 이미지 표시",
+   "file": "owui_shared/image_show.py",
+   "specs": [
+    {
+     "name": "show_image",
+     "description": "Display an EXISTING image in the chat as an attachment: a direct web image address (image_url), this Mac's own generated-image URL on port 8444 (also image_url, mapped to the local file), or a local file in ~/images, ~/qwen-workspace, or ~/Downloads (local_path); pass exactly one. Use when the user asks to find/fetch/show an existing image, or says a generated image is not visible. NEVER substitute image generation for an existing image; if this fails, report the reason instead of generating a replacement. (Built-in display_file only handles uploaded file_ids, not local paths.) The result is attached to the chat automatically; do not add a Markdown image link in your reply.",
+     "parameters": {
+      "properties": {
+       "image_url": {
+        "description": "Direct http/https address of an existing web image. Leave empty when using local_path.",
+        "type": "string",
+        "default": ""
+       },
+       "local_path": {
+        "description": "Path of an existing local image file (~/images, ~/qwen-workspace, or ~/Downloads). Leave empty when using image_url.",
+        "type": "string",
+        "default": ""
+       },
+       "caption": {
+        "description": "Optional short caption shown above the image.",
+        "type": "string",
+        "default": ""
+       }
+      },
+      "required": [],
+      "type": "object"
+     }
+    }
+   ],
+   "meta": {
+    "i18n": null,
+    "description": "Display an existing web/local image in the chat (no generation)",
+    "manifest": {
+     "title": "Show Existing Image",
+     "description": "Display an EXISTING image (web image URL or local file) in the chat. Use when the user asks to find/show an existing photo or image; never generate a substitute."
+    },
+    "has_user_valves": false
+   },
+   "valves": {},
+   "is_active": 1
+  },
+  "web_tools": {
+   "name": "무료 웹 검색·페이지 읽기",
+   "file": "owui_shared/web_tools.py",
+   "specs": [
+    {
+     "name": "web_search",
+     "description": "Search the public web for up-to-date information (news, prices, facts, places). Returns titles, URLs, snippets. Weather/exchange-rate questions: use get_weather / get_exchange_rate instead.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string",
+        "description": "Search query keywords."
+       },
+       "max_results": {
+        "type": "integer",
+        "default": 5,
+        "description": "Number of results (1-10)."
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    },
+    {
+     "name": "web_fetch",
+     "description": "Fetch a public http/https webpage and extract its readable title, main text, and top links.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "url": {
+        "type": "string",
+        "description": "Public http or https URL to read."
+       },
+       "max_chars": {
+        "type": "integer",
+        "default": 8000,
+        "description": "Max characters to return."
+       },
+       "offset": {
+        "type": "integer",
+        "default": 0,
+        "description": "Character offset for reading further."
+       }
+      },
+      "required": [
+       "url"
+      ]
+     }
+    }
+   ],
+   "meta": {
+    "description": "Free web search (DuckDuckGo) and webpage reader",
+    "manifest": {
+     "title": "Free Web Search & Fetch",
+     "description": "Search the public web via DuckDuckGo and read webpage body text without an API key."
+    }
+   },
+   "valves": {},
+   "is_active": 1
+  },
+  "python_exec": {
+   "name": "파이썬 코드 실행",
+   "file": "owui_shared/python_exec.py",
+   "specs": [
+    {
+     "name": "run_python",
+     "description": "Run short Python for calculation, data processing, and verifying logic/results; use instead of mental arithmetic for calculations, counts, date/fee/state tracking, or code behavior, and compare against actual output. print() results. Pure-computation modules only (math, statistics, json, re, datetime, collections, itertools, decimal, fractions, random, csv, ...). No os/sys/subprocess/socket/shutil, no network, no deletion or system changes; open() only inside ~/qwen-workspace. Timeout 30s. Exception: while the user has personally enabled emergency mode (desktop toggle + admin password, 2 hours), full Python incl. os/subprocess is allowed for recovery only and audit-logged. Never try to enable emergency mode yourself.",
+     "parameters": {
+      "properties": {
+       "code": {
+        "description": "Python code to run. Use print() for output.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "code"
+      ],
+      "type": "object"
+     }
+    }
+   ],
+   "meta": {
+    "i18n": null,
+    "description": "Run short Python code for calculation, data processing, and verification in ~/qwen-workspace",
+    "manifest": {
+     "title": "파이썬 코드 실행",
+     "description": "Run short Python code for calculation, data processing, and verification in ~/qwen-workspace"
+    },
+    "has_user_valves": false
+   },
+   "valves": {},
+   "is_active": 1
+  },
+  "mac_status": {
+   "name": "맥 상태 조회",
+   "file": "owui_shared/mac_status.py",
+   "specs": [
+    {
+     "name": "get_mac_status",
+     "description": "Read-only Mac mini status: free disk, memory, swap, oMLX model loaded, image job running, uptime/last restart, panic count and latest date. Use for Mac-state questions or before heavy work. Changes nothing. Also reports any disabled Open WebUI tools (is_active=0).",
+     "parameters": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+     }
+    }
+   ],
+   "meta": {
+    "i18n": null,
+    "description": "Read-only Mac mini status: disk, memory, swap, oMLX model, image jobs, uptime, panic records",
+    "manifest": {
+     "title": "맥 상태 조회",
+     "description": "Read-only Mac mini status: disk, memory, swap, oMLX model, image jobs, uptime, panic records"
+    },
+    "has_user_valves": false
+   },
+   "valves": {},
+   "is_active": 1
+  },
+  "doc_media_tools": {
+   "name": "유튜브 자막·PDF 읽기",
+   "file": "owui_shared/doc_media_tools.py",
+   "specs": [
+    {
+     "name": "youtube_transcript",
+     "description": "Fetch subtitles/transcript text of a YouTube video (Korean/English and auto captions) from a URL or 11-char ID.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "url_or_id": {
+        "type": "string",
+        "description": "YouTube URL or 11-character video ID."
+       },
+       "max_chars": {
+        "type": "integer",
+        "default": 8000,
+        "description": "Max characters to return."
+       },
+       "offset": {
+        "type": "integer",
+        "default": 0,
+        "description": "Character offset for reading further."
+       }
+      },
+      "required": [
+       "url_or_id"
+      ]
+     }
+    },
+    {
+     "name": "read_pdf",
+     "description": "Extract text from a local PDF in allowed folders (~/qwen-workspace, ~/Downloads, ~/.open-webui/uploads) or a public http/https PDF URL.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path_or_url": {
+        "type": "string",
+        "description": "Local PDF file path or public http/https URL."
+       },
+       "start_page": {
+        "type": "integer",
+        "default": 1,
+        "description": "1-based start page."
+       },
+       "end_page": {
+        "type": "integer",
+        "default": 10,
+        "description": "1-based end page."
+       },
+       "max_chars": {
+        "type": "integer",
+        "default": 8000,
+        "description": "Max characters to return."
+       }
+      },
+      "required": [
+       "path_or_url"
+      ]
+     }
+    }
+   ],
+   "meta": {
+    "description": "YouTube transcript fetcher and PDF text reader",
+    "manifest": {
+     "title": "YouTube Transcript & PDF Reader",
+     "description": "Fetch YouTube subtitles and extract text from PDF files."
+    }
+   },
+   "valves": {},
+   "is_active": 1
+  },
+  "info_tools": {
+   "name": "날씨·환율 조회",
+   "file": "owui_shared/info_tools.py",
+   "specs": [
+    {
+     "name": "get_weather",
+     "description": "Current weather and daily forecast (up to 7 days) from Open-Meteo. Use for weather instead of web_search; structured numbers with source and timestamp.",
+     "parameters": {
+      "properties": {
+       "city": {
+        "description": "City name, Korean or English (e.g. 서울, 부산, Tokyo).",
+        "type": "string"
+       },
+       "days": {
+        "description": "Forecast days (1-7, default 3).",
+        "type": "integer"
+       }
+      },
+      "required": [
+       "city"
+      ],
+      "type": "object"
+     }
+    },
+    {
+     "name": "get_exchange_rate",
+     "description": "Exchange rates from Frankfurter (ECB reference rates; ISO codes like USD/KRW/JPY, symbols comma-separated). Use instead of web_search. Updates once per business day, not real-time; say so.",
+     "parameters": {
+      "properties": {
+       "base": {
+        "description": "Base currency code (default USD).",
+        "type": "string"
+       },
+       "symbols": {
+        "description": "Target currency codes, comma-separated (default KRW).",
+        "type": "string"
+       },
+       "amount": {
+        "description": "Amount of base currency to convert (default 1).",
+        "type": "number"
+       }
+      },
+      "required": [],
+      "type": "object"
+     }
+    }
+   ],
+   "meta": {
+    "i18n": null,
+    "description": "Structured weather (Open-Meteo) and exchange rates (Frankfurter/ECB), no API key",
+    "manifest": {
+     "title": "날씨·환율 조회",
+     "description": "Structured weather (Open-Meteo) and exchange rates (Frankfurter/ECB), no API key"
+    },
+    "has_user_valves": false
+   },
+   "valves": {},
+   "is_active": 1
+  },
+  "ask_glimmer": {
+   "name": "글리머 전문가 호출",
+   "file": "owui_shared/ask_glimmer.py",
+   "specs": [
+    {
+     "name": "ask_glimmer",
+     "description": "Default backend for ALL non-trivial coding, algorithm, math, and debugging tasks (30B dense, text-only, NO vision). Accuracy over speed.\nCALL IMMEDIATELY ON TURN 1 (mode=\"code\"): any coding/algorithm/math problem, competitive coding, data structures, one-shot code that must be right first try, bug diagnosis, race/async issues, multi-function or branching changes — do NOT solve first.\nCALL ON FAILURE (mode=\"code\"): right after 1 failed test/error on code you wrote (pass prompt, code, exact error/diff).\nCALL FOR GUI/OPS STUCK ESCALATION (mode=\"consult\"): after 2+ failed GUI/remote-PC steps, OS/CLI/strategy only (no vision; not for coordinates/focus/click retries).\nHANDLE DIRECTLY ONLY: casual chat, Q&A, summary, translation, writing; trivial 1-line shell/file/log ops, app open/close, single-value config edits; vision or GUI clicking.\nNever pass credentials/PINs/tokens. Do not rewrite Glimmer's core logic unless fixing an explicit formatting requirement.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "question": {
+        "type": "string"
+       },
+       "context": {
+        "type": "string",
+        "default": ""
+       },
+       "mode": {
+        "type": "string",
+        "enum": [
+         "code",
+         "consult"
+        ],
+        "default": "code"
+       }
+      },
+      "required": [
+       "question"
+      ]
+     }
+    }
+   ],
+   "meta": {
+    "description": "Expert model Glimmer for complex coding",
+    "manifest": {
+     "title": "글리머 전문가 호출",
+     "description": "Expert model Glimmer"
+    },
+    "has_user_valves": false
+   },
+   "valves": {},
+   "is_active": 1
+  },
+  "video_gen": {
+   "name": "동영상 생성",
+   "file": "owui_shared/video_gen.py",
+   "specs": [
+    {
+     "name": "generate_video",
+     "description": "Generate and display a video with sound. Choose model_type FIRST: (1) 'general' (default) = LTX 2.5 q8 for general scenes — animals, objects, landscapes, architecture, nature, food, vehicles, cinematic or everyday scenes, or any non-portrait request. 9 seconds total (5s + 4s auto-extend; 121f + 96f = 217f, 24fps, 512x768, sound). Split the scene into two parts: prompt = stage 1 (0-5s), a detailed 80-150 word English prompt with subject, motion, camera movement, lighting, mood and sound, main action beginning and completing within 5 seconds; extend_prompt = stage 2 (5-9s), ONLY the continuation/aftermath after stage 1 finishes (do NOT repeat stage 1's action), positive wording only (extend has no negative prompt); if extend_prompt is empty, the stage-1 prompt is reused for stage 2. (2) 'portrait_nsfw' = LTX 2.3 10Eros for a person close-up / portrait, adult or NSFW, revealing, erotic or sexy styling, or any 10Eros-style portrait video (5s + 4s auto-extend = 9s). ALWAYS apply these rules in BOTH prompt and extend_prompt: repeat the exact same concrete identity wording matching the input photo (ethnicity, eyes, skin, hair style/color, bangs, 'consistent face and identity throughout' — not just 'same woman'); keep the face visible and uncovered with continuous eye contact, head up facing forward; locked static camera, no zoom out, same close framing; avoid stalling words like 'slowly' if an action must finish; in extend_prompt use positive wording only (no 'no ...' / 'don't ...'). (3) upscale (boolean, default true): automatic 2x post-upscale right after generation (~14초; 2xNomosUni 4x->Lanczos 2x via Spandrel PyTorch MPS; 512x768 -> 1024x1536, landscape 768x512 -> 1536x1024). Keep it true unless the user explicitly asks not to upscale. (4) After the video is shown, do NOT ask whether to upscale — it is applied automatically by default. Only if the user later asks to upscale/enhance an existing image or video (화질을 개선해줘 / 업스케일해줘 / 고화질로 / 2배로 키워줘), call upscale_video() instead of regenerating.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "prompt": {
+        "type": "string",
+        "description": "Detailed English prompt. general (LTX 2.5): stage 1 (0-5s) — 80-150 words with subject, motion, camera movement, lighting, mood and sound; begin and complete the main action within 5 seconds. portrait_nsfw (10Eros): stage 1 (0-5s) prompt — concrete identity wording matching the input photo, face visible and uncovered with continuous eye contact, locked static camera with same close framing (no zoom out), main action begins and completes within 5 seconds."
+       },
+       "image_path": {
+        "type": "string",
+        "default": "",
+        "description": "Optional path/filename of the input image to animate (image-to-video; works in both general and portrait_nsfw)."
+       },
+       "extend_prompt": {
+        "type": "string",
+        "default": "",
+        "description": "Detailed English prompt for stage 2 (5-9s) — used by BOTH general (LTX 2.5) and portrait_nsfw (10Eros). general (LTX 2.5): 80-150 words of ONLY the continuation/aftermath after stage 1 ends (do NOT repeat stage 1's action); keep positive wording only (extend has no negative prompt); if empty, the stage-1 prompt is reused. portrait_nsfw (10Eros): repeat the EXACT same concrete identity wording from stage 1; describe ONLY the continuation/aftermath after stage 1 ends; keep positive wording only, face visible and uncovered with eye contact, locked static camera and same close framing."
+       },
+       "upscale": {
+        "type": "boolean",
+        "default": true,
+        "description": "Automatic 2x post-upscale (512x768 -> 1024x1536, ~14s) using PyTorch MPS 2xNomosUni + fp16 + batch=4 + bt709 + unsharp/grain. Default true (ON)."
+       },
+       "model_type": {
+        "type": "string",
+        "enum": [
+         "general",
+         "portrait_nsfw"
+        ],
+        "default": "general",
+        "description": "Video model branch. 'general' (default) = LTX 2.5 q8: general scenes — animals, objects, landscapes, architecture, nature, food, vehicles, cinematic/everyday, non-portrait — 9 seconds (5s + 4s auto-extend: 121f + 96f = 217f, 24fps, 512x768) with sound; stage 1 uses prompt (0-5s), stage 2 uses extend_prompt (5-9s, falls back to prompt if empty). 'portrait_nsfw' = LTX 2.3 10Eros: person close-up/portrait, adult/NSFW, revealing, erotic or sexy styling, 10Eros-style portrait — 9 seconds (5s + 4s auto-extend) using extend_prompt as stage 2."
+       }
+      },
+      "required": [
+       "prompt"
+      ]
+     }
+    },
+    {
+     "name": "upscale_video",
+     "description": "2x upscale an ALREADY generated or attached IMAGE or VIDEO without regenerating (do NOT call generate_video / image_edit / image_gen again). Auto-detects by file extension: image (.png .jpg .jpeg .webp .bmp) -> single-pass 2xNomosUni SPAN 2x on Apple MPS fp16, lossless PNG (~1–2 seconds, e.g. 256x256 -> 512x512, 1164x804 -> 2328x1608), shown as an image attachment; video (.mp4 .mov .webm .mkv) -> 2xNomosUni 4x->Lanczos 2x via Spandrel PyTorch MPS + ffmpeg rawvideo pipe (512x768 -> 1024x1536, 약 14초), shown as a playable video attachment. Call this whenever the user asks to improve/enhance quality, upscale, high-res or 2x for an image OR a video — e.g. '화질을 개선해줘', '업스케일해줘', '고화질로', '2배로 키워줘', '화질 좋게 해줘', '이 사진 고화질로 해줘'. Do NOT call it just because generate_video finished (2x upscale is applied automatically by default). Works for a newly attached photo/image as well as a generated or recent image/video. Returns the saved 2x path and displays the result in chat.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "video_path": {
+        "type": "string",
+        "default": "",
+        "description": "Optional path or filename of the image or video to upscale (full path, ~/images/<name>, ~/.open-webui/uploads/<name>, /qwen-images/<name>, or bare filename). Leave empty to automatically pick the attached file (__files__) or the newest non-_2x image/video in ~/images or ~/qwen-workspace (video-*.mp4, gen-*.png, edit-*.png) or an uploaded image/video in ~/.open-webui/uploads."
+       }
+      },
+      "required": []
+     }
+    }
+   ],
+   "meta": {
+    "description": "LTX 10Eros video generation",
+    "manifest": {
+     "title": "동영상 생성",
+     "description": "LTX 10Eros"
+    },
+    "has_user_valves": false
+   },
+   "valves": {},
+   "is_active": 1
+  },
+  "find_ui_coord": {
+   "name": "UI 좌표 찾기 (Holo2-4B)",
+   "file": "owui_shared/find_ui_coord_tool.py",
+   "specs": [
+    {
+     "name": "find_ui_coord",
+     "description": "Find the clickable coordinate of ONE GUI element on the current screen or an existing screenshot using local Holo2-4B-4bit vision (~3-12s). Returns LOGICAL x/y in screen points. Use BEFORE clicking when the AX tree (get_window_state) lacks the element, or inside Chrome Remote Desktop <canvas> or custom-drawn surfaces. `target` = concrete English description (e.g. 'the red close button of the Chrome window'). Empty image_path captures the desktop now. Click ONCE at logical_x/logical_y and verify with a screenshot; do NOT multiply by Retina scale. Blocked while Glimmer 30B is loaded (retry after Quri returns).",
+     "parameters": {
+      "properties": {
+       "target": {
+        "description": "Concrete English description of the UI element.",
+        "type": "string"
+       },
+       "image_path": {
+        "default": "",
+        "description": "Screenshot PNG path. Empty = capture now.",
+        "type": "string"
+       },
+       "logical_width": {
+        "default": 0,
+        "description": "Logical screen width (pt). 0 = auto.",
+        "type": "integer"
+       },
+       "logical_height": {
+        "default": 0,
+        "description": "Logical screen height (pt). 0 = auto.",
+        "type": "integer"
+       }
+      },
+      "required": [
+       "target"
+      ],
+      "type": "object"
+     }
+    }
+   ],
+   "meta": {
+    "i18n": null,
+    "description": "Local UI element coordinate finder with Holo2-4B-4bit worker (127.0.0.1:{{HOLO2_PORT}})",
+    "manifest": {
+     "title": "UI 좌표 찾기 (Holo2-4B)",
+     "description": "Locate a GUI element on the current screen with the local Holo2-4B vision model and return logical click coordinates"
+    },
+    "has_user_valves": false
+   },
+   "valves": {},
+   "is_active": 1
+  },
+  "koharu_translate": {
+   "name": "만화 번역 (Koharu + Glimmer)",
+   "file": "owui_shared/koharu_translate.py",
+   "specs": [
+    {
+     "name": "koharu_translate",
+     "description": "Translate manga / comic images (PNG, JPG, WebP, AVIF, JXL, PDF, CBZ/ZIP) into Korean with local Koharu + Glimmer, returning the page-by-page text (source → translation) and translated PNG files. USE FOR: '이 만화 번역해줘', '일본어 만화를 한국어로', uploaded manga page / comic chapter / scanned PDF translation requests. Runs on the this Mac: briefly unloads the oMLX chat model (Quri), opens Koharu, runs detect + OCR (hayai-ocr) + inpainting (LaMa) on Koharu's local models, unloads them, translates with oMLX Muse-Glimmer 1.5 30B via OpenAI-compatible API (127.0.0.1:8000/v1), exports PNG pages, quits Koharu, reloads Quri. ~1–4 minutes per page; the first run also downloads ~977 MB of vision models. ARGS: paths = absolute path(s) of images / PDF / CBZ / folders (newline/comma separated, JSON array ok; empty = use the chat attachment); target = language code (default 'ko'); export_png (default true) saves PNGs to ~/images/koharu/<job_id>/out and attaches them to the chat automatically (already shown — never call show_image on them); text_only = text only, no export. RETURNS the Korean summary with per-block '원문 → 번역' (max 6,000 chars) and saved file paths (reference only — PNGs are already attached, do not re-show); if another Koharu job is running it returns a busy notice (retry shortly). ATTACHMENT & STOP RULE: call with paths=\"\" to use the chat attachment; if the result reports 0 text blocks (블록 0개), do not retry, do not browse ~/.open-webui/uploads, and do not call run_shell to investigate — stop and tell the user to upload an inner manga page with speech bubbles (a colour cover's logo lettering may not be detected). Zero-block results attach no PNG to the chat, and the image hash is remembered for 24h: calling again with the same image returns the same NO_TEXT_BLOCKS envelope immediately (no Koharu run). DISPLAY RULE: with export_png=true the translated PNGs are attached to the chat automatically by this tool — never call show_image/image_show on the returned paths and never add Markdown image links (that attaches the same image twice); only call image_show if the user says the image is not visible.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "paths": {
+        "type": "string",
+        "description": "Absolute path(s) of manga images / PDF / CBZ / folder, separated by newlines or commas (JSON array string also accepted). Leave empty to use the newest file attached to this chat (resolved from the chat DB; never list ~/.open-webui/uploads or guess a file).",
+        "default": ""
+       },
+       "target": {
+        "type": "string",
+        "description": "Target language code (default ko).",
+        "default": "ko"
+       },
+       "export_png": {
+        "type": "boolean",
+        "description": "Export translated pages as PNG into ~/images/koharu/<job_id>/out and attach them to the chat automatically (never re-show with show_image).",
+        "default": true
+       },
+       "text_only": {
+        "type": "boolean",
+        "description": "Text translation only, no image export.",
+        "default": false
+       }
+      },
+      "required": []
+     }
+    }
+   ],
+   "meta": {
+    "i18n": null,
+    "description": "Koharu 0.128.0으로 글자 감지·OCR·인페인팅 후 oMLX Glimmer 1.5 30B로 만화를 한국어 번역",
+    "manifest": {
+     "title": "만화 번역 (Koharu + Glimmer)",
+     "description": "Koharu 0.128.0으로 글자 감지·OCR·인페인팅 후 oMLX Glimmer 1.5 30B로 만화를 한국어 번역"
+    },
+    "has_user_valves": false
+   },
+   "valves": {},
+   "is_active": 1
+  },
+  "personal_search": {
+   "name": "개인 파일·메모 통합 검색",
+   "file": "owui_shared/personal_search.py",
+   "specs": [
+    {
+     "name": "search_personal_files",
+     "description": "Search the user's personal documents and memos on this Mac (~/qwen-workspace, ~/Documents, ~/Desktop, ~/Downloads, including shared-memo.md) by file name and text content in one call. USE FOR: '그때 그 파일 어디 있지', '공유 메모에서 찾아줘', finding a memo, note, script, or document saved on the Mac. Returns paths, dates, snippets. Credential/token/browser/.open-webui paths excluded. Use FIRST for personal file/memo lookup instead of shell find/grep or GUI browsing.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string",
+        "description": "Search keywords (space-separated terms matched individually)."
+       },
+       "max_results": {
+        "type": "integer",
+        "description": "Maximum results (default 15).",
+        "default": 15
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   ],
+   "meta": {
+    "i18n": null,
+    "description": "맥 안 개인 문서·메모를 파일명+내용으로 통합 검색 (차단 경로 제외)",
+    "manifest": {
+     "title": "개인 파일·메모 통합 검색",
+     "description": "맥 안 개인 문서·메모를 파일명+내용으로 통합 검색 (차단 경로 제외)"
+    },
+    "has_user_valves": false
+   },
+   "valves": {},
+   "is_active": 1
+  }
+ },
+ "functions": {
+  "smart_router_v3": {
+   "name": "{{AI_NAME}} v3",
+   "type": "pipe",
+   "is_active": 1,
+   "is_global": 0,
+   "file": "owui_shared/smart_router_v3_pipe.py",
+   "meta": {
+    "description": "Quri v3 - Qwen4 35B A3B + Muse Glimmer1.5 30B",
+    "manifest": {
+     "title": "{{AI_NAME}} v3",
+     "description": "스왑 방지 3종: compaction 26K + Holo2 선제 /unload + [USER-INTENT-LOCK] 점수 제외 (v3.1.2: 선제 /unload 타임아웃 2.0s 상향) (v3.1.3: 백그라운드 __task__는 GPU 락 점유/로드 모델 없음이면 스킵)",
+     "version": "3.1.3"
+    },
+    "toggle": false
+   },
+   "valves": {}
+  },
+  "glimmer_router": {
+   "name": "Glimmer Router (Accuracy-First)",
+   "type": "filter",
+   "is_active": 1,
+   "is_global": 1,
+   "file": "qwen-workspace/glimmer_router_filter.py",
+   "meta": {
+    "description": "Accuracy-First Glimmer Router: coding/algorithm/bug/constraint prompts get a Turn-1 ask_glimmer directive; casual chat, vision, and 1-line ops fast-pass untouched.",
+    "manifest": {
+     "title": "Accuracy-First Glimmer Router",
+     "description": "Accuracy-First Glimmer Router: coding/algorithm/bug/constraint prompts get a Turn-1 ask_glimmer directive; casual chat, vision, and 1-line ops fast-pass untouched.",
+     "version": "1.0.0"
+    },
+    "toggle": false
+   },
+   "valves": {
+    "enabled": true,
+    "score_threshold": 2,
+    "debug_header": false
+   }
+  },
+  "cua_image_window": {
+   "name": "Cua 이미지 윈도우 (최신 2장)",
+   "type": "filter",
+   "is_active": 1,
+   "is_global": 1,
+   "file": "qwen-workspace/cua_image_window_filter.py",
+   "meta": {
+    "description": "최신 스크린샷 N장 유지, Cua 반복 실패([LOOP-GUARD]) + 동일 ui_tree_revision 재스냅샷 차단, 크롬 원격 단축키([CRD-SHORTCUT-GUARD]), SSH 사전 점검([SSH-PREFLIGHT]), 셸 실패 루프 2회 경고 → 3회 글리머 강제 자문([GLIMMER-CONSULT]) → 하드캡 중단([HARD-STOP], tool_choice=none + tools 제거), UI 트리 슬라이딩 윈도우·1요소 1줄 경량 직렬화, [USER-INTENT-LOCK] tail 원문 고정 + 인용구 마스킹·4상태 의도 판별([READ-ONLY-GUARD]/[NO-SEND-GUARD]) 소프트 가드, get_window_state 도구 설명에 비GUI 오호출 방지 경계 1줄을 멱등 추가, 대형 도구 스키마(tool_get_window_state_post·tool_list_windows_post) 장황한 설명을 핵심 계약 보존 압축, tool_type_text_post 도구 설명과 메신저 문맥 tail에 긴 한글·여러 줄 pbcopy→⌘V·이미지 osascript PNGf→⌘V(modifiers 배열) 붙여넣기 규칙([MESSENGER-PASTE-GUARD])을 멱등 추가, [SSH-PREFLIGHT] TCP 22 실패 시 CRD/GUI 우회를 금지, v1.6.0 극한 하네스: 2단계 턴 서킷 브레이커([TURN-BRAKE] Soft→Hard — terminal_flag/연속 오류/반복/턴내 압축/호출 예산, Hard는 tool_choice=none+tools 제거+callable 단락 스텁), ~/.open-webui/uploads 전체 나열 실행 전 차단([TOOL-ENVELOPE] SCOPE_VIOLATION), 도구 출력 3,000자 초과 Head 1,200+Tail 1,500 다이제스트(/tmp/quri_logs 오프로드), v1.6.1 라이브 실측 수정: Open WebUI 0.14 provider_batch 도구 결과 JSON 앵벨로프({\"results\":[{...,\"output\":[{\"type\":\"input_text\",\"text\":...}]}]}) 언랩 + input_text/output_text 파트·중첩 읽기로 TURN-BRAKE 라이브 발동 복구, 이미지 첨부 user 메시지도 텍스트가 있으면 턴 경계 인정([USER-INTENT-LOCK] 복구), v1.6.2 교차 검토 반영: provider_batch로 감싸진 get_window_state 출력 언랩→UI 트리 슬림→재래핑(이전 스냅샷 app= 이름 복구) + dict/list 엔벨로프·앞단 가드 문구 언랩 + 배치 개별 호출/오류 카운트 + 일반 로그·소스의 \"retryable\": false 오탐 방지 + 턴 경계 기준 일원화 Open WebUI Filter.",
+    "manifest": {
+     "title": "Cua Image Window",
+     "description": "최신 스크린샷 N장 유지, Cua 반복 실패([LOOP-GUARD]) + 동일 ui_tree_revision 재스냅샷 차단, 크롬 원격 단축키([CRD-SHORTCUT-GUARD]), SSH 사전 점검([SSH-PREFLIGHT]), 셸 실패 루프 2회 경고 → 3회 글리머 강제 자문([GLIMMER-CONSULT]) → 하드캡 중단([HARD-STOP], tool_choice=none + tools 제거), UI 트리 슬라이딩 윈도우·1요소 1줄 경량 직렬화, [USER-INTENT-LOCK] tail 원문 고정 + 인용구 마스킹·4상태 의도 판별([READ-ONLY-GUARD]/[NO-SEND-GUARD]) 소프트 가드, get_window_state 도구 설명에 비GUI 오호출 방지 경계 1줄을 멱등 추가, 대형 도구 스키마(tool_get_window_state_post·tool_list_windows_post) 장황한 설명을 핵심 계약 보존 압축, tool_type_text_post 도구 설명과 메신저 문맥 tail에 긴 한글·여러 줄 pbcopy→⌘V·이미지 osascript PNGf→⌘V(modifiers 배열) 붙여넣기 규칙([MESSENGER-PASTE-GUARD])을 멱등 추가, [SSH-PREFLIGHT] TCP 22 실패 시 CRD/GUI 우회를 금지, v1.6.0 극한 하네스: 2단계 턴 서킷 브레이커([TURN-BRAKE] Soft→Hard — terminal_flag/연속 오류/반복/턴내 압축/호출 예산, Hard는 tool_choice=none+tools 제거+callable 단락 스텁), ~/.open-webui/uploads 전체 나열 실행 전 차단([TOOL-ENVELOPE] SCOPE_VIOLATION), 도구 출력 3,000자 초과 Head 1,200+Tail 1,500 다이제스트(/tmp/quri_logs 오프로드), v1.6.1 라이브 실측 수정: Open WebUI 0.14 provider_batch 도구 결과 JSON 앵벨로프({\"results\":[{...,\"output\":[{\"type\":\"input_text\",\"text\":...}]}]}) 언랩 + input_text/output_text 파트·중첩 읽기로 TURN-BRAKE 라이브 발동 복구, 이미지 첨부 user 메시지도 텍스트가 있으면 턴 경계 인정([USER-INTENT-LOCK] 복구), v1.6.2 교차 검토 반영: provider_batch로 감싸진 get_window_state 출력 언랩→UI 트리 슬림→재래핑(이전 스냅샷 app= 이름 복구) + dict/list 엔벨로프·앞단 가드 문구 언랩 + 배치 개별 호출/오류 카운트 + 일반 로그·소스의 \"retryable\": false 오탐 방지 + 턴 경계 기준 일원화 Open WebUI Filter.",
+     "version": "1.6.2"
+    },
+    "toggle": false
+   },
+   "valves": {
+    "dry_run": false
+   }
+  }
+ },
+ "models": {
+  "smart_router_v3": {
+   "name": "{{AI_NAME}} v3",
+   "description": "Quri v3 - Qwen4 35B A3B + Muse Glimmer1.5 30B",
+   "temperature": 0.4,
+   "max_tokens": 6144,
+   "custom_params": {
+    "repetition_penalty": 1.06,
+    "presence_penalty": 0.2,
+    "repetition_context_size": 128
+   },
+   "capabilities": {
+    "vision": true,
+    "usage": true,
+    "citations": true,
+    "memory": true,
+    "builtin_tools": true
+   },
+   "toolIds": [
+    "image_gen",
+    "image_edit",
+    "image_gen_qwen",
+    "image_show",
+    "web_tools",
+    "python_exec",
+    "mac_status",
+    "doc_media_tools",
+    "info_tools",
+    "ask_glimmer",
+    "video_gen",
+    "find_ui_coord",
+    "koharu_translate",
+    "personal_search",
+    "server:cua-driver",
+    "server:qwen-local-tools"
+   ],
+   "builtinTools": {
+    "memory": true
+   },
+   "is_active": 1
+  },
+  "Swift-Qwen4-35B-A3B-Heretic-Multilingual-Fix-MLX-Splash-4bit": {
+   "name": "{{AI_NAME}}",
+   "description": "{{AI_NAME}} — 로컬 AI 비서 (Qwen4 35B A3B)",
+   "temperature": 0.4,
+   "max_tokens": 6144,
+   "custom_params": {
+    "repetition_penalty": 1.06,
+    "presence_penalty": 0.2,
+    "repetition_context_size": 128
+   },
+   "capabilities": {
+    "vision": true,
+    "usage": true,
+    "citations": true,
+    "memory": true,
+    "builtin_tools": true
+   },
+   "toolIds": [
+    "image_gen",
+    "image_edit",
+    "image_gen_qwen",
+    "image_show",
+    "web_tools",
+    "python_exec",
+    "mac_status",
+    "doc_media_tools",
+    "info_tools",
+    "ask_glimmer",
+    "video_gen",
+    "find_ui_coord",
+    "koharu_translate",
+    "personal_search",
+    "server:cua-driver",
+    "server:qwen-local-tools"
+   ],
+   "builtinTools": {
+    "memory": true
+   },
+   "is_active": 0,
+   "hidden": true
+  },
+  "Muse-Glimmer-1.5-30B-Uncensored-MLX-4bit": {
+   "name": "Muse-Glimmer-1.5-30B-Uncensored-MLX-4bit",
+   "placeholder": true,
+   "is_active": 0,
+   "hidden": true
+  },
+  "Holo2-4B-4bit": {
+   "name": "Holo2-4B-4bit",
+   "placeholder": true,
+   "is_active": 0,
+   "hidden": true
+  },
+  "Qwen4-35B-A3B-Dflash2": {
+   "name": "Qwen4-35B-A3B-Dflash2",
+   "placeholder": true,
+   "is_active": 0,
+   "hidden": true
+  },
+  "Muse-Glimmer-1.5-30B-DFlash2-MLX-4bit": {
+   "name": "Muse-Glimmer-1.5-30B-DFlash2-MLX-4bit",
+   "placeholder": true,
+   "is_active": 0,
+   "hidden": true
+  },
+  "z-image-turbo-4bit": {
+   "name": "z-image-turbo-4bit",
+   "placeholder": true,
+   "is_active": 0,
+   "hidden": true
+  },
+  "text_encoder": {
+   "name": "text_encoder",
+   "placeholder": true,
+   "is_active": 0,
+   "hidden": true
+  },
+  "transformer": {
+   "name": "transformer",
+   "placeholder": true,
+   "is_active": 0,
+   "hidden": true
+  },
+  "vae": {
+   "name": "vae",
+   "placeholder": true,
+   "is_active": 0,
+   "hidden": true
+  },
+  "ltx-2.5-q8": {
+   "name": "ltx-2.5-q8",
+   "placeholder": true,
+   "is_active": 0,
+   "hidden": true
+  },
+  "LTX-2.3-10Eros-MLX-q8": {
+   "name": "LTX-2.3-10Eros-MLX-q8",
+   "placeholder": true,
+   "is_active": 0,
+   "hidden": true
+  },
+  "qwen-2.1-turbo-q8": {
+   "name": "qwen-2.1-turbo-q8",
+   "placeholder": true,
+   "is_active": 0,
+   "hidden": true
+  },
+  "qwen-omni-q8": {
+   "name": "qwen-omni-q8",
+   "placeholder": true,
+   "is_active": 0,
+   "hidden": true
+  },
+  "gemma-3-12b-it-4bit": {
+   "name": "gemma-3-12b-it-4bit",
+   "placeholder": true,
+   "is_active": 0,
+   "hidden": true
+  }
+ },
+ "config": {
+  "openai.enable": true,
+  "openai.api_base_urls": [
+   "http://127.0.0.1:{{OMLX_PORT}}/v1"
+  ],
+  "openai.api_keys": [
+   "{{OMLX_API_KEY}}"
+  ],
+  "ui.default_models": "smart_router_v3",
+  "chat.tool_search.enable": true,
+  "chat.tool_search.defer_threshold": 350,
+  "chat.tool_search.always_loaded": [
+   "update_memory",
+   "web_search",
+   "web_fetch",
+   "run_python",
+   "get_mac_status",
+   "ask_glimmer",
+   "tool_run_shell_post",
+   "find_ui_coord",
+   "tool_list_windows_post",
+   "tool_get_window_state_post",
+   "tool_read_file_post",
+   "tool_list_directory_post"
+  ],
+  "chat.tool_search.list_tools": true,
+  "tools.output_max_chars": 12000,
+  "chat.context_compaction.enable": true,
+  "chat.context_compaction.token_threshold": 26000,
+  "chat.context_compaction.retention_percentage": 20,
+  "memories.enable": true,
+  "memories.system_context.enable": false,
+  "memories.context_char_limit": 2000,
+  "memories.user_char_limit": 2000,
+  "tool_server.connections": [
+   {
+    "url": "http://127.0.0.1:{{MCPO_PORT}}/cua-driver",
+    "path": "openapi.json",
+    "type": "openapi",
+    "auth_type": "bearer",
+    "forward_cookies": false,
+    "headers": null,
+    "key": "{{MCPO_API_KEY}}",
+    "config": {
+     "enable": true,
+     "function_name_filter_list": "tool_check_permissions_post,tool_health_report_post,tool_list_apps_post,tool_list_windows_post,tool_get_screen_size_post,tool_get_cursor_position_post,tool_get_desktop_state_post,tool_get_window_state_post,tool_zoom_post,tool_launch_app_post,tool_bring_to_front_post,tool_click_post,tool_type_text_post,tool_press_key_post,tool_scroll_post"
+    },
+    "info": {
+     "id": "cua-driver",
+     "name": "Cua Driver",
+     "description": "Mac screen/window read and simple interaction tools (stage 2)"
+    }
+   },
+   {
+    "url": "http://127.0.0.1:{{MCPO_PORT}}/qwen-local-tools",
+    "path": "openapi.json",
+    "type": "openapi",
+    "auth_type": "bearer",
+    "forward_cookies": false,
+    "headers": null,
+    "key": "{{MCPO_API_KEY}}",
+    "config": {
+     "enable": true,
+     "function_name_filter_list": "tool_list_directory_post,tool_read_file_post,tool_write_file_post,tool_search_files_post,tool_trash_file_post,tool_run_allowed_command_post,tool_run_shell_post"
+    },
+    "info": {
+     "id": "qwen-local-tools",
+     "name": "Qwen Local Tools",
+     "description": "Restricted file tools for ~/qwen-workspace plus whitelisted commands"
+    }
+   }
+  ]
+ },
+ "user_settings": {
+  "ui": {
+   "collapseIntermediateSteps": true
+  }
+ }
+}

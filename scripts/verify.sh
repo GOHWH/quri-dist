@@ -1,0 +1,381 @@
+#!/usr/bin/env bash
+# verify.sh — Quri 팩/설치 후 헬스 체크 (읽기 전용)
+#
+# 사용법:
+#   bash scripts/verify.sh              # 팩 + 설치된 파일 + 라이브 서비스 + DB 검증
+#   bash scripts/verify.sh --pack-only  # 팩 자체만 검증 (설치/서비스 확인 생략)
+#
+# 기준 도구: 내장 14개 + 로컬 MCP 서버 2개 = 16개 / 함수 3개 / 모델 표시 1개({{AI_NAME}} v3) + 숨김 14행 (외부 PC 원격 제어 도구 제외)
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PACK_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+PACK_ONLY=0
+[[ "${1:-}" == "--pack-only" ]] && PACK_ONLY=1
+
+PASS=0; WARN=0; FAIL=0
+ok()   { PASS=$((PASS+1)); echo "  [PASS] $*"; }
+warn() { WARN=$((WARN+1)); echo "  [WARN] $*"; }
+fail() { FAIL=$((FAIL+1)); echo "  [FAIL] $*"; }
+
+echo "== Quri verify ($([[ $PACK_ONLY -eq 1 ]] && echo 'pack-only' || echo 'full')) · $PACK_DIR =="
+
+# 1) 필수 파일
+echo "-- 1. 팩 구성"
+for rel in README.md MODELS_GUIDE.md 설치시작.command \
+  scripts/install.sh scripts/download_models.sh scripts/check_models.py \
+  scripts/register_owui.py scripts/verify.sh scripts/secret_and_privacy_scan.sh \
+  templates/smart_router_v3_pipe.py templates/model_switcher.py templates/glimmer_bridge.py \
+  templates/find_ui_coord_tool.py templates/holo2_worker.py templates/cua_image_window_filter.py \
+  templates/glimmer_router_filter.py templates/ask_glimmer.py templates/system_prompt.template.md \
+  templates/owui_seed.json templates/permission_tier_1.md templates/permission_tier_2.md templates/permission_tier_3.md \
+  templates/image_gen.py templates/image_edit.py templates/image_gen_qwen.py templates/image_show.py \
+  templates/video_gen.py templates/web_tools.py templates/python_exec.py templates/mac_status.py \
+  templates/doc_media_tools.py templates/info_tools.py templates/koharu_translate.py templates/personal_search.py \
+  templates/koharu_job.py templates/koharu_mcp.py templates/koharu_config.toml templates/koharu_no_text_cache.json \
+  templates/pinned_rules.yaml templates/consolidate_memory.py \
+  templates/run_ltx_25.sh templates/run_ltx_10eros.sh templates/unload_omlx_all.sh templates/upscale_image.sh templates/upscale_video.sh \
+  templates/upscale_pipe.py templates/upscale_image.py \
+  templates/qwen_local_tools.py templates/mcpo-config.template.json templates/run-mcpo.sh \
+  templates/com.quri.mcpo-qwen.plist.template; do
+  if [[ -s "$PACK_DIR/$rel" ]]; then ok "파일 $rel"; else fail "파일 없음/빈 파일: $rel"; fi
+done
+for sh in "$PACK_DIR"/scripts/*.sh "$PACK_DIR"/templates/*.sh; do
+  [[ -e "$sh" ]] || continue
+  if bash -n "$sh" 2>/dev/null; then ok "bash -n $(echo "$sh" | sed "s|$PACK_DIR/||")"; else fail "bash -n $(echo "$sh" | sed "s|$PACK_DIR/||")"; fi
+  if [[ -x "$sh" ]]; then ok "실행권한 755 $(echo "$sh" | sed "s|$PACK_DIR/||")"; else warn "실행권한 없음: $(echo "$sh" | sed "s|$PACK_DIR/||")"; fi
+done
+if bash -n "$PACK_DIR/설치시작.command" 2>/dev/null; then ok "bash -n 설치시작.command"; else fail "bash -n 설치시작.command"; fi
+if [[ -x "$PACK_DIR/설치시작.command" ]]; then ok "실행권한 755 설치시작.command"; else warn "실행권한 없음: 설치시작.command"; fi
+
+# 2) Python 컴파일 (팩 안에 __pycache__ 를 만들지 않도록 compile() 사용)
+echo "-- 2. Python 컴파일"
+COMPILE_RC=0
+while IFS= read -r py; do
+  [[ -z "$py" ]] && continue
+  if python3 -c "import sys;compile(open(sys.argv[1],encoding='utf-8').read(),sys.argv[1],'exec')" "$py" 2>/dev/null; then
+    ok "compile $(echo "$py" | sed "s|$PACK_DIR/||")"
+  else
+    fail "compile $(echo "$py" | sed "s|$PACK_DIR/||")"; COMPILE_RC=1
+  fi
+done < <(find "$PACK_DIR/templates" "$PACK_DIR/scripts" -name '*.py' | sort)
+
+# 3) 개인정보·비밀값 스캔
+echo "-- 3. 개인정보·비밀값 스캔"
+if bash "$PACK_DIR/scripts/secret_and_privacy_scan.sh" "$PACK_DIR" >/tmp/quri_scan_out.txt 2>&1; then
+  ok "$(tail -1 /tmp/quri_scan_out.txt)"
+else
+  fail "비밀값/개인정보 스캔 실패"; cat /tmp/quri_scan_out.txt
+fi
+
+# 4) SHA256SUMS (있으면)
+if [[ -f "$PACK_DIR/SHA256SUMS.txt" ]]; then
+  echo "-- 4. SHA256SUMS"
+  if (cd "$PACK_DIR" && shasum -a 256 -c SHA256SUMS.txt >/tmp/quri_sha_out.txt 2>&1); then
+    ok "SHA256SUMS $(grep -c 'OK$' /tmp/quri_sha_out.txt)개 일치"
+  else
+    fail "SHA256SUMS 불일치"; grep -v ': OK$' /tmp/quri_sha_out.txt | head -20
+  fi
+fi
+
+if [[ "$PACK_ONLY" -eq 0 ]]; then
+  # 설치 설정 읽기
+  QURI_DIR="$HOME/.quri"
+  INSTALL_ENV="$QURI_DIR/install.env"
+  if [[ -f "$INSTALL_ENV" ]]; then
+    USER_NAME=""; USER_ADDRESS=""; AI_NAME=""; PERMISSION_TIER="2"; MODEL_PRESET="standard"; MODEL_DIRS=""
+    OWUI_PORT="3000"; OMLX_PORT="8000"; HOLO2_PORT="8766"; MCPO_PORT="8001"; IMAGE_PORT="8444"; STATUS_PORT="8003"
+    while IFS= read -r line; do
+      case "$line" in
+        USER_NAME=*) USER_NAME="${line#*=}"; USER_NAME="${USER_NAME//\"/}" ;;
+        USER_ADDRESS=*) USER_ADDRESS="${line#*=}"; USER_ADDRESS="${USER_ADDRESS//\"/}" ;;
+        AI_NAME=*) AI_NAME="${line#*=}"; AI_NAME="${AI_NAME//\"/}" ;;
+        PERMISSION_TIER=*) PERMISSION_TIER="${line#*=}"; PERMISSION_TIER="${PERMISSION_TIER//\"/}" ;;
+        MODEL_PRESET=*) MODEL_PRESET="${line#*=}"; MODEL_PRESET="${MODEL_PRESET//\"/}" ;;
+        MODEL_DIRS=*) MODEL_DIRS="${line#*=}"; MODEL_DIRS="${MODEL_DIRS//\"/}" ;;
+        OWUI_PORT=*) OWUI_PORT="${line#*=}"; OWUI_PORT="${OWUI_PORT//\"/}" ;;
+        OMLX_PORT=*) OMLX_PORT="${line#*=}"; OMLX_PORT="${OMLX_PORT//\"/}" ;;
+        HOLO2_PORT=*) HOLO2_PORT="${line#*=}"; HOLO2_PORT="${HOLO2_PORT//\"/}" ;;
+        MCPO_PORT=*) MCPO_PORT="${line#*=}"; MCPO_PORT="${MCPO_PORT//\"/}" ;;
+        IMAGE_PORT=*) IMAGE_PORT="${line#*=}"; IMAGE_PORT="${IMAGE_PORT//\"/}" ;;
+        STATUS_PORT=*) STATUS_PORT="${line#*=}"; STATUS_PORT="${STATUS_PORT//\"/}" ;;
+      esac
+    done < "$INSTALL_ENV"
+    ok "install.env 로드 (권한=$PERMISSION_TIER, 프리셋=$MODEL_PRESET)"
+  else
+    warn "install.env 없음: $INSTALL_ENV (apply 전이면 정상)"
+    OWUI_PORT=3000; OMLX_PORT=8000; HOLO2_PORT=8766; MCPO_PORT=8001; IMAGE_PORT=8444; STATUS_PORT=8003; PERMISSION_TIER=2; MODEL_PRESET=standard; MODEL_DIRS="$HOME/models"
+  fi
+
+  # 5) 렌더 파일 & 잔존 플레이스홀더
+  echo "-- 5. 렌더 파일/플레이스홀더"
+  for f in "$HOME/owui_shared/smart_router_v3_pipe.py" "$HOME/owui_shared/model_switcher.py" \
+           "$HOME/owui_shared/glimmer_bridge.py" "$HOME/owui_shared/find_ui_coord_tool.py" \
+           "$HOME/owui_shared/holo2_worker.py" "$HOME/owui_shared/ask_glimmer.py" \
+           "$HOME/owui_shared/image_gen.py" "$HOME/owui_shared/image_edit.py" \
+           "$HOME/owui_shared/image_gen_qwen.py" "$HOME/owui_shared/image_show.py" \
+           "$HOME/owui_shared/video_gen.py" "$HOME/owui_shared/web_tools.py" \
+           "$HOME/owui_shared/python_exec.py" "$HOME/owui_shared/mac_status.py" \
+           "$HOME/owui_shared/doc_media_tools.py" "$HOME/owui_shared/info_tools.py" \
+           "$HOME/owui_shared/koharu_translate.py" "$HOME/owui_shared/personal_search.py" \
+           "$HOME/qwen-workspace/koharu/koharu_job.py" "$HOME/qwen-workspace/koharu/koharu_mcp.py" \
+           "$HOME/qwen-workspace/koharu/config.preset.toml" "$HOME/qwen-workspace/koharu/no_text_cache.json" \
+           "$HOME/.koharu/config.toml" "$HOME/qwen-workspace/memory/pinned_rules.yaml" \
+           "$HOME/qwen-workspace/memory-consolidation/consolidate_memory.py" \
+           "$HOME/qwen-workspace/cua_image_window_filter.py" "$HOME/qwen-workspace/glimmer_router_filter.py" \
+           "$HOME/qwen-workspace/run_ltx_25.sh" "$HOME/qwen-workspace/run_ltx_10eros.sh" \
+           "$HOME/images/unload_omlx_all.sh" \
+           "$HOME/qwen-workspace/upscale_image.sh" "$HOME/qwen-workspace/upscale_video.sh" \
+           "$HOME/upscalers/upscale_pipe.py" "$HOME/upscalers/upscale_image.py" \
+           "$QURI_DIR/servers/qwen_local_tools.py" "$QURI_DIR/servers/mcpo-config.json" \
+           "$QURI_DIR/servers/run-mcpo.sh" "$QURI_DIR/servers/com.quri.mcpo-qwen.plist" \
+           "$QURI_DIR/system_prompt.md" "$QURI_DIR/owui_seed.json"; do
+    if [[ -f "$f" ]]; then
+      left="$(grep -v -e '{{OMLX_API_KEY}}' -e '{{MCPO_API_KEY}}' "$f" | grep -c '{{' || true)"
+      if [[ "$left" == "0" ]]; then ok "렌더 $(echo "$f" | sed "s|$HOME|~|g")"; else fail "플레이스홀더 잔존: $(echo "$f" | sed "s|$HOME|~|g") ($left)"; fi
+    else
+      fail "렌더 파일 없음: $(echo "$f" | sed "s|$HOME|~|g")"
+    fi
+  done
+
+  if [[ -x "$HOME/images/unload_omlx_all.sh" ]]; then ok "실행권한 755 ~/images/unload_omlx_all.sh"; else fail "실행권한 없음: ~/images/unload_omlx_all.sh"; fi
+  if grep -q "unload_omlx_all.sh" "$HOME/qwen-workspace/run_ltx_25.sh" && grep -q "unload_omlx_all.sh" "$HOME/qwen-workspace/run_ltx_10eros.sh"; then ok "LTX 스크립트가 ~/images/unload_omlx_all.sh 호출"; else fail "LTX 스크립트 unload 헬퍼 참조 없음"; fi
+  if [[ -x "$HOME/qwen-workspace/koharu/koharu_job.py" ]]; then ok "실행권한 755 ~/qwen-workspace/koharu/koharu_job.py"; else fail "실행권한 없음: ~/qwen-workspace/koharu/koharu_job.py"; fi
+  if [[ -f "$HOME/qwen-workspace/memory/pinned_rules.yaml" ]]; then
+    _prsha="$(shasum -a 256 "$HOME/qwen-workspace/memory/pinned_rules.yaml" | awk '{print $1}')"
+    _prexp="$(awk '{print $1}' "$HOME/qwen-workspace/memory/pinned_rules.sha256" 2>/dev/null)"
+    if [[ -n "$_prsha" && "$_prsha" == "$_prexp" ]]; then ok "메모리 Tier1 pinned_rules.yaml sha256 일치"; else fail "pinned_rules.yaml sha256 불일치"; fi
+  else fail "메모리 Tier1 pinned_rules.yaml 없음"; fi
+
+  # 6) 비밀값 파일 권한
+  echo "-- 6. 비밀값 파일"
+  SECRET_FILE="$QURI_DIR/secrets.env"
+  if [[ -f "$SECRET_FILE" ]]; then
+    perm="$(stat -f '%Lp' "$SECRET_FILE" 2>/dev/null || stat -c '%a' "$SECRET_FILE" 2>/dev/null || echo '?')"
+    if [[ "$perm" == "600" ]]; then ok "secrets.env 권한 600"; else warn "secrets.env 권한이 600이 아님: $perm"; fi
+    for k in OMLX_API_KEY WEBUI_SECRET_KEY MCPO_API_KEY CUA_DRIVER_API_KEY; do
+      if grep -q "^${k}=.\+" "$SECRET_FILE"; then ok "$k 존재"; else fail "$k 없음"; fi
+    done
+  else
+    fail "secrets.env 없음"
+  fi
+
+  # 7) 라이브 서비스 헬스
+  echo "-- 7. 라이브 서비스 헬스"
+  code_of() { curl -s -m 4 -o /dev/null -w '%{http_code}' "$1" 2>/dev/null || echo "000"; }
+  c="$(code_of "http://127.0.0.1:$OWUI_PORT/health")"; [[ "$c" == "200" ]] && ok "Open WebUI :$OWUI_PORT /health 200" || fail "Open WebUI :$OWUI_PORT HTTP $c"
+  c="$(code_of "http://127.0.0.1:$OMLX_PORT/api/status")"; [[ "$c" == "200" ]] && ok "oMLX :$OMLX_PORT /api/status 200" || fail "oMLX :$OMLX_PORT HTTP $c"
+  c="$(code_of "http://127.0.0.1:$HOLO2_PORT/health")"; [[ "$c" == "200" ]] && ok "Holo2 :$HOLO2_PORT /health 200" || fail "Holo2 :$HOLO2_PORT HTTP $c"
+  c="$(code_of "http://127.0.0.1:$MCPO_PORT/docs")"
+  if [[ "$c" == "200" || "$c" == "401" || "$c" == "403" ]]; then ok "mcpo 로컬 MCP 서버 :$MCPO_PORT 응답 $c (인증 필요)"; else warn "mcpo 로컬 MCP 서버 :$MCPO_PORT 응답 $c (3단계에서 선택 실행)"; fi
+
+  # 8) DB 등록 상태 (읽기 전용) — 내장 14 / 로컬 서버 2 / 함수 3 / 모델 2 카운트 검증
+  echo "-- 8. Open WebUI DB 등록 (내장 14 / 로컬 서버 2 / 함수 3)"
+  DB_PATH="$HOME/.open-webui/webui.db"
+  if [[ -f "$DB_PATH" ]]; then
+    python3 - "$DB_PATH" "$PERMISSION_TIER" "$OMLX_PORT" "$MCPO_PORT" <<'PY'
+import json, sqlite3, sys
+dbp, tier, omlx_port, mcpo_port = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
+con = sqlite3.connect("file:" + dbp + "?mode=ro", uri=True)
+def one(q, a=()):
+    r = con.execute(q, a).fetchone()
+    return r[0] if r else None
+ok = True
+
+def check(cond, msg):
+    global ok
+    print(("PASS" if cond else "FAIL"), msg)
+    ok = ok and bool(cond)
+
+# 함수 3/3
+need_fn = ["smart_router_v3", "glimmer_router", "cua_image_window"]
+fn_act = 0
+for f in need_fn:
+    a = one("select is_active from function where id=?", (f,))
+    check(a == 1, f"function {f} active={a}")
+    fn_act += 1 if a == 1 else 0
+print(f"COUNT 함수 {fn_act}/3 활성")
+# cua_image_window v1.6.2 반영 확인
+fv = one("select json_extract(meta,'$.manifest.version') from function where id='cua_image_window'")
+check(fv == "1.6.2", f"function cua_image_window version={fv} (기대 1.6.2)")
+ftxt = one("select content from function where id='cua_image_window'") or ""
+check(all(x in ftxt for x in ("SSH_PREFLIGHT_NO_BYPASS_RULE", "WINDOW_STATE_BOUNDARY_SENTENCE", "READ_ONLY_GUARD_TAG", "_compress_heavy_tool_schemas", "KAKAO_PASTE_GUARD_TAG", "TURN-BRAKE", "SCOPE_VIOLATION", "_unwrap_provider_batch_text", "_is_turn_boundary")),
+      "function cua_image_window has v1.6.2 guards (…기존 가드 + TURN-BRAKE · SCOPE_VIOLATION · _unwrap_provider_batch_text · _is_turn_boundary)")
+for _tid, _tok in (("koharu_translate", "NO_TEXT_BLOCKS"), ("personal_search", "search_personal_files")):
+    _tc = one("select content from tool where id=?", (_tid,)) or ""
+    check(_tok in _tc, f"tool {_tid} content has {_tok}")
+check("1.0.3" in (one("select content from tool where id='koharu_translate'") or ""), "tool koharu_translate version 1.0.3")
+# smart_router_v3 v3.1.3 반영 확인
+srv = one("select json_extract(meta,'$.manifest.version') from function where id='smart_router_v3'")
+check(srv == "3.1.3", f"function smart_router_v3 version={srv} (기대 3.1.3)")
+srtxt = one("select content from function where id='smart_router_v3'") or ""
+check('HOLO2_PREEMPT_TIMEOUT", "2.0"' in srtxt and "HOLO2_PREEMPT_TIMEOUT" in srtxt and "strip_intent_lock" in srtxt and "_try_acquire_task_gpu_lock" in srtxt and "TASK_GPU_LOCK_PATH" in srtxt, "function smart_router_v3 has v3.1.3 features (Holo2 선제 /unload timeout=2.0 · strip_intent_lock · __task__ GPU 락 가드)")
+# image_edit / image_gen_qwen 언로드 수정
+for _tid in ("image_edit", "image_gen_qwen"):
+    _tt = one("select content from tool where id=?", (_tid,)) or ""
+    check(all(x in _tt for x in ("_omlx_headers", "_extract_loaded_models", "_fetch_omlx_status", "_is_omlx_empty", "_post_unload")), f"tool {_tid} has oMLX unload fix (loaded_models SSOT · fail-closed)")
+for tid, want in (("ask_glimmer", 1250), ("find_ui_coord", 1156)):
+    spc = one("select length(specs) from tool where id=?", (tid,))
+    check(spc == want, f"tool {tid} compressed schema specs={spc} (기대 {want})")
+
+# 내장 도구 12개 등록/활성
+BUILTIN = ["ask_glimmer", "find_ui_coord", "image_gen", "image_edit", "image_gen_qwen", "image_show",
+           "video_gen", "web_tools", "python_exec", "mac_status", "doc_media_tools", "info_tools",
+           "koharu_translate", "personal_search"]
+TIER1 = {"ask_glimmer", "image_show", "web_tools", "info_tools", "mac_status", "doc_media_tools"}
+LOCAL_IDS = ["cua-driver", "qwen-local-tools"]
+exp_active = {1: len(TIER1), 2: 14, 3: 14}[tier]
+present = 0
+act = 0
+missing = []
+for t in BUILTIN:
+    r = con.execute("select is_active from tool where id=?", (t,)).fetchone()
+    if r is None:
+        missing.append(t)
+        continue
+    present += 1
+    should = (t in TIER1) if tier == 1 else True
+    if (r[0] == 1) != should:
+        check(False, f"tool {t} is_active={r[0]} (expected {1 if should else 0})")
+    else:
+        act += 1 if r[0] == 1 else 0
+check(present == 14, f"내장 도구 등록 {present}/14 (missing={missing})")
+check(act == exp_active, f"내장 도구 활성 {act}/14 (권한 {tier}단계 기대 {exp_active})")
+
+# 로컬 MCP 서버 2개 연결
+conns = []
+raw = one("select value from config where key='tool_server.connections'")
+try:
+    conns = json.loads(raw) if raw else []
+except Exception:
+    conns = []
+ids = [(c.get("info") or {}).get("id") for c in conns]
+registered = [i for i in LOCAL_IDS if i in ids]
+enabled = [ (c.get("info") or {}).get("id") for c in conns if (c.get("config") or {}).get("enable") is True ]
+bad = [c for c in conns if "windows" in (((c.get("info") or {}).get("id") or "") + " " + (c.get("url") or "")).lower()]
+check(len(conns) == 2 and len(registered) == 2, f"tool_server.connections 로컬 서버 2/2 등록 (ids={ids})")
+exp_enabled = 2 if tier == 3 else 0
+check(len(enabled) == exp_enabled, f"로컬 서버 활성 {len(enabled)}/2 (권한 {tier}단계 기대 {exp_enabled})")
+check(not bad, "tool_server.connections 에 외부 PC 원격 제어 서버 없음")
+for c in conns:
+    url = c.get("url", "")
+    if (":" + mcpo_port) not in url:
+        check(False, f"tool_server url port mismatch: {url}")
+    if c.get("key") in ("", "{{MCPO_API_KEY}}", None):
+        check(False, f"tool_server key missing: {url}")
+
+# 모델 toolIds (14개 기준 · 권한 단계별 활성)
+exp_toolids = {1: 6, 2: 14, 3: 16}[tier]
+for m in ["smart_router_v3", "Swift-Qwen4-35B-A3B-Heretic-Multilingual-Fix-MLX-Splash-4bit"]:
+    meta_raw = one("select meta from model where id=?", (m,))
+    try:
+        tids = json.loads(meta_raw).get("toolIds", []) if meta_raw else []
+    except Exception:
+        tids = []
+    bad_ids = [t for t in tids if "windows" in t.lower()]
+    check(len(tids) == exp_toolids and not bad_ids, f"model {m} toolIds {len(tids)}/16 (권한 {tier}단계 기대 {exp_toolids}, 외부PC원격={len(bad_ids)})")
+
+# 모델 숨김 상태: 드롭다운에는 {{AI_NAME}} v3(smart_router_v3) 1개만 (나머지는 삭제 없이 is_active=0 + meta.hidden=true)
+HIDDEN_MODELS = [
+    "Swift-Qwen4-35B-A3B-Heretic-Multilingual-Fix-MLX-Splash-4bit",
+    "Muse-Glimmer-1.5-30B-Uncensored-MLX-4bit",
+    "Holo2-4B-4bit",
+    "Qwen4-35B-A3B-Dflash2",
+    "Muse-Glimmer-1.5-30B-DFlash2-MLX-4bit",
+    "z-image-turbo-4bit",
+    "text_encoder",
+    "transformer",
+    "vae",
+    "ltx-2.5-q8",
+    "LTX-2.3-10Eros-MLX-q8",
+    "qwen-2.1-turbo-q8",
+    "qwen-omni-q8",
+    "gemma-3-12b-it-4bit",
+]
+active_models = [r[0] for r in con.execute("select id from model where is_active=1 order by id").fetchall()]
+check(active_models == ["smart_router_v3"], f"표시 모델 1개 = smart_router_v3 (실제 active={active_models})")
+sr_meta = one("select meta from model where id='smart_router_v3'")
+try:
+    sr_hidden = json.loads(sr_meta).get("hidden") if sr_meta else None
+except Exception:
+    sr_hidden = None
+check(sr_hidden is not True, f"smart_router_v3 hidden 아님 (hidden={sr_hidden})")
+bad_hidden = []
+for hm_id in HIDDEN_MODELS:
+    hrow = con.execute("select is_active, meta from model where id=?", (hm_id,)).fetchone()
+    if hrow is None:
+        bad_hidden.append(f"{hm_id}:missing"); continue
+    try:
+        hv = json.loads(hrow[1] or "{}").get("hidden")
+    except Exception:
+        hv = None
+    if int(hrow[0]) != 0 or hv is not True:
+        bad_hidden.append(f"{hm_id}(active={hrow[0]},hidden={hv})")
+check(not bad_hidden, f"숨김 모델 행 {len(HIDDEN_MODELS)}개 is_active=0+meta.hidden=true (문제={bad_hidden})")
+
+# admin user.settings: 중간 단계 접기 (관리자 계정이 있을 때만 검사)
+_ur = con.execute("select settings from user where role='admin' order by created_at limit 1").fetchone()
+if _ur is not None:
+    try:
+        _uj = json.loads(_ur[0] or "{}")
+    except Exception:
+        _uj = {}
+    check((_uj.get("ui") or {}).get("collapseIntermediateSteps") is True, "user.settings ui.collapseIntermediateSteps=true")
+else:
+    print("INFO admin user 없음 — Open WebUI 첫 실행 후 register_owui.py --apply 재실행 시 ui.collapseIntermediateSteps=true 반영")
+
+# always_loaded 정합성 (현재 권한에서 존재하는 이름만)
+al_raw = one("select value from config where key='chat.tool_search.always_loaded'")
+try:
+    al = json.loads(al_raw) if al_raw else []
+except Exception:
+    al = []
+exp_al = {1: 5, 2: 7, 3: 12}[tier]
+check(len(al) == exp_al, f"chat.tool_search.always_loaded {len(al)}개 (권한 {tier}단계 기대 {exp_al}) -> {al}")
+WRITE_GUI = ["tool_click_post", "tool_type_text_post", "tool_press_key_post", "tool_scroll_post",
+             "tool_bring_to_front_post", "tool_launch_app_post", "tool_get_desktop_state_post",
+             "tool_zoom_post", "tool_check_permissions_post", "tool_health_report_post", "tool_list_apps_post"]
+check(not any(n in al for n in WRITE_GUI), f"always_loaded 쓰기 GUI 11개는 deferred 유지 (겹침={[n for n in WRITE_GUI if n in al]})")
+if tier == 3:
+    rd = ["tool_list_windows_post", "tool_get_window_state_post", "tool_read_file_post", "tool_list_directory_post"]
+    check(all(n in al for n in rd) and "find_ui_coord" in al,
+          "always_loaded에 읽기 GUI 2개 + read_file/list_directory + find_ui_coord 포함 (%s)" % ", ".join(rd))
+omc = one("select value from config where key='tools.output_max_chars'")
+check(str(omc) == "12000", f"config tools.output_max_chars={omc} (기대 12000)")
+ct = one("select value from config where key='chat.context_compaction.token_threshold'")
+cr = one("select value from config where key='chat.context_compaction.retention_percentage'")
+check(str(ct) == "26000" and str(cr) == "20", f"config chat.context_compaction={ct}/{cr} (기대 26000/20)")
+dt = one("select value from config where key='chat.tool_search.defer_threshold'")
+check(str(dt) == "350", f"config chat.tool_search.defer_threshold={dt} (기대 350)")
+
+# ui.default_models · openai base
+dm = one("select value from config where key='ui.default_models'")
+check(dm == '"smart_router_v3"', f"config ui.default_models={dm}")
+base = one("select value from config where key='openai.api_base_urls'")
+check(bool(base and (":" + omlx_port) in base), f"config openai.api_base_urls={base}")
+
+print(f"COUNT 요약: 내장 도구 14 (등록 {present}, 활성 {act}) · 로컬 서버 2 (등록 {len(registered)}, 활성 {len(enabled)}) · 함수 {fn_act}/3 · 모델 표시 {len(active_models)}개(active) + 숨김 {len(HIDDEN_MODELS)}행 · 모델 toolIds {exp_toolids}/16")
+sys.exit(0 if ok else 1)
+PY
+    DB_RC=$?
+    [[ $DB_RC -eq 0 ]] && ok "DB 등록·카운트 검증 (내장 14 / 로컬 서버 2 / 함수 3)" || fail "DB 등록·카운트 검증 실패"
+  else
+    warn "Open WebUI DB 없음: ~/.open-webui/webui.db"
+  fi
+
+  # 9) 모델 검증
+  echo "-- 9. 모델 프리셋 검증"
+  CARGS=()
+  IFS=':' read -ra DIRS <<< "$MODEL_DIRS"
+  for d in "${DIRS[@]}"; do [[ -n "$d" ]] && CARGS+=(--model-dir "$d"); done
+  [[ "${#CARGS[@]}" -eq 0 ]] && CARGS=(--model-dir "$HOME/models")
+  python3 "$PACK_DIR/scripts/check_models.py" --preset "$MODEL_PRESET" "${CARGS[@]}" >/tmp/quri_models_out.txt 2>&1
+  mrc=$?
+  tail -4 /tmp/quri_models_out.txt
+  [[ $mrc -eq 0 ]] && ok "모델 프리셋 $MODEL_PRESET 충족" || warn "모델 프리셋 $MODEL_PRESET 일부 누락 (MODELS_GUIDE.md 참고)"
+fi
+
+echo
+echo "도구 카운트 기준: 내장 14 / 로컬 서버 2 / 함수 3 / 도구 16개 (외부 PC 원격 제어 도구 제외) · 모델 표시 1({{AI_NAME}} v3) + 숨김 14"
+echo "리포트: PASS=$PASS WARN=$WARN FAIL=$FAIL"
+[[ "$FAIL" -eq 0 ]]

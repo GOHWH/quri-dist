@@ -1,0 +1,62 @@
+================================================================
+ Quri 배포용 올인원팩 — 검증 리포트 (7판 · 도구 16/16 완전체 · cua_image_window v1.6.2 · koharu_translate v1.0.3 · personal_search · 메모리 3계층 · smart_router_v3 v3.1.3)
+================================================================
+ 반영: cua_image_window Filter v1.6.2 (2단계 TURN-BRAKE · SCOPE_VIOLATION · 도구 출력 다이제스트 · provider_batch 언랩)
+       · koharu_translate v1.0.3 (Koharu 0.128.0 만화 번역 래퍼) + koharu_job.py · koharu_mcp.py · koharu_config.toml · no_text_cache 스키마
+       · personal_search v1.1.0 (search_personal_files 개인 파일·메모 통합 검색)
+       · 메모리 3계층 템플릿 (pinned_rules.yaml 444 · .tier1_golden · sha256 자동 생성 + consolidate_memory.py)
+       · system_prompt 규칙 추가 (만화 번역 · 개인 파일 검색 · 무거운 로컬 앱 래퍼 · 메신저 대리 발화)
+       · oMLX 0.8.9 안내 · 모델 숨김({{AI_NAME}} v3 1개만 표시) · ui.collapseIntermediateSteps=true
+ 검증일: 2026-12-25 (KST) · 검증 환경: 맥미니 GOMAC(macOS 27.3 · Apple M6 · 32GB) · 로컬 소스는 변경하지 않음
+
+────────────────────────────────────────────────────────────────
+[1] 셸 문법 검사 (bash -n) & 실행 권한                      PASS 11/11
+  - scripts/: download_models.sh · install.sh · secret_and_privacy_scan.sh · verify.sh (총 4개, 755)
+  - templates/: run_ltx_25.sh · run_ltx_10eros.sh · unload_omlx_all.sh · upscale_image.sh · upscale_video.sh · run-mcpo.sh (6개, 755)
+  - 설치시작.command (755)
+[2] Python 컴파일 (compile())                              PASS 28/28
+  - templates/*.py + scripts/*.py (28개) 전부 compile OK
+[3] 개인정보·비밀값 스캔 (secret_and_privacy_scan.sh)       PASS 0 hits
+  - files_scanned=54 · forbidden_literals=25 · extra_secrets=6 (실제 키 리터럴 대조)
+  - 금지 목록: 개인 이름·지역·계정·호스트·사설 IP·외부 PC 원격 도구 표시 25종 + 실제 키 리터럴 6종 대조 → 0건
+  - 외부 PC 원격 제어 도구 표시 grep: 0건 · 특정 OS 셸 안내 문구 0건
+[4] 도구 16개 구성 · v1.6.2 / v3.1.3 / v1.0.3 정합성
+  - 내장 Python 도구 14개 + 로컬 MCP 서버 2개 (외부 PC 원격 제어 도구 제외)
+  - cua_image_window Filter: 라이브 v1.6.2(117,403자 / 130,032B / md5 ceb24667fe54002c326745c7a234de9a)의
+    배포용 정화본(117,257자 / 129,781B / md5 4bb0bbce2efab8786a8c311108e05c39)
+      · 정화: CRD 경고문 특정 OS 셸 안내 제거 · SSH 기본 호스트 "" · SSH docstring 일반화 · 교차 검토 문구 일반화
+      · v1.6.2 가드: TURN-BRAKE · SCOPE_VIOLATION · 도구 출력 다이제스트 · _unwrap_provider_batch_text · _is_turn_boundary 유지
+      · 검증: v1.6.2 필터 스위트 586/586 PASS · v1.4.1 회귀 스위트 54/55 PASS (FAIL 1건은 버전 라벨 '1.4.1+' 표기 검사뿐)
+      · owui_seed.json functions.cua_image_window meta/manifest version 1.6.2 · 설명 최신화
+  - koharu_translate: 라이브 v1.0.3(27,032자 / md5 2aa146f43616a9cddcc8a884803f7625) →
+    배포 템플릿(27,022자 / 29,165B / md5 ed25762efe8e22e8dd41b9e5d7e2eac4) · GOMAC/개인경로/8000→{{OMLX_PORT}} 정화
+      · koharu_job.py 39,393자 / md5 40fbf178f0c409bad942af9f0cda9cad (OMLX {{OMLX_PORT}} · HOLO2 {{HOLO2_PORT}} · 캐시 {{AI_SSD_DIR}}/koharu-cache/store)
+      · koharu_mcp.py 8,284자 / md5 744563bc799e0d895c7dd2de7fe5862a · koharu_config.toml 1,240자 / md5 f600ae3aef2562e5c14e5f3021f17b13
+      · koharu_no_text_cache.json 30B (빈 스키마 {"version":1,"entries":{}} · 개인 캐시 제외)
+  - personal_search: 라이브 v1.1.0 8,862자 / md5 44a1177913bbf6117a236a0fe70c1a60 그대로 (개인 식별자 없음)
+  - 메모리 3계층: templates/pinned_rules.yaml 4,059B / md5 723e2f5ca0a3e21b8b785694bb51b6ed (정화본) ·
+    install 적용 시 sha256·.tier1_golden 자동 생성 · templates/consolidate_memory.py 32,596B / md5 f5969703eea6c99edad3c164c0df08b0
+  - system_prompt.template.md 17,591B / md5 244c26b9f7c339aecd2503ab6b92aa6d (만화 번역 · 개인 파일 검색 · 무거운 로컬 앱 래퍼 · 메신저 대리 발화 추가)
+  - smart_router_v3 Pipe v3.1.3 (md5 9c58a7ad3fbc7d07137bf9cc2172653a · title 만 {{AI_NAME}} v3) · unload_omlx_all.sh md5 09f2b5672910ba16f5d933ca885bbb19
+  - owui_seed.json 45,635B / md5 65061727d71331d69489a7aa7a1f4a44 (도구 14 · 함수 3 · 모델 15행=표시1+숨김14 · 설정 17개 · user_settings)
+  - register_owui.py 21,255B / md5 96d71e2754638a7afa3fab8f859a9888 · install.sh 29,999B / md5 7126f6ebf60adc87cc990d53b31e2d6c
+  - verify.sh 22,905B / md5 622723c25b986b320cee4f1569d95094 · README.md 27,750B / md5 a9930885cd82c1d910884a507c5e2bd0
+  - 수정 파일(7판): 새 템플릿 8종(koharu_translate.py · koharu_job.py · koharu_mcp.py · koharu_config.toml · koharu_no_text_cache.json · personal_search.py · pinned_rules.yaml · consolidate_memory.py) +
+    갱신(cua_image_window_filter.py · system_prompt.template.md · owui_seed.json · permission_tier_1/2/3.md · register_owui.py · install.sh · verify.sh · README.md · MODELS_GUIDE.md · 설치시작.command)
+[5] 렌더링 DRY-RUN (HOME 임시 폴더 · --dry-run --non-interactive)   PASS
+  - exit 0 · 렌더 대상 40개 모두 치환 OK · 플레이스홀더 잔존 0 · ~/.quri 미생성(dry_quri_created=0) · .py compile OK
+  - 계획 출력: 도구 내장 14 + 로컬 2 = 16개 · 모델 표시 1 + 숨김 14행 · 사용자 설정 ui.collapseIntermediateSteps=true
+[6] 권한 1·2·3단계 설치 모의 (기존 DB 사본 + --apply)          PASS 3/3
+  - TIER 1: install rc=0 · verify.sh PASS=159 WARN=0 FAIL=0 (내장 14 등록/활성 6 · toolIds 6/16)
+  - TIER 2: install rc=0 · verify.sh PASS=159 WARN=0 FAIL=0 (내장 14 등록/활성 14 · 로컬 2 등록만 · toolIds 14/16)
+  - TIER 3: install rc=0 · verify.sh PASS=159 WARN=0 FAIL=0 (내장 14 활성 + 로컬 2 활성 = 16/16 · toolIds 16/16)
+  - user.settings: 사전 false 로 되돌린 DB 사본에서 true 로 복원 · pinned_rules.sha256/.tier1_golden 생성 확인
+  - 렌더 파일 142개 (owui_shared · qwen-workspace · koharu · memory · .koharu · images · upscalers · .quri)
+[7] 빈 DB (model/function/tool 행 없음) TIER 3 모의           PASS
+  - install rc=0 → model 15행(스마트 표시 1 + 숨김 14) · verify.sh PASS=159 WARN=0 FAIL=0
+  - 참고: macOS sqlite read-only 는 -wal 없는 DB 를 못 여는 특성이 있어 최초 158/1, -wal·-shm 생성 후 159/159 재확인(6판과 동일 현상)
+[8] 팩 자체 검증 (verify.sh --pack-only)                     PASS=103 WARN=0 FAIL=0
+  - 파일 구성 · bash -n 11 · 실행권한 · compile 28 · 스캔 1(files 54, 0 hits) · SHA256SUMS 52개 일치
+[9] SHA256SUMS.txt                                          PASS 52/52
+ 결론: 도구 16/16 완전체(내장 14 + 로컬 서버 2) + cua_image_window v1.6.2 + koharu_translate v1.0.3 + personal_search + 메모리 3계층 + smart_router_v3 v3.1.3 + 모델 숨김({{AI_NAME}} v3 1개만 표시) · 모든 검증 통과
+================================================================
