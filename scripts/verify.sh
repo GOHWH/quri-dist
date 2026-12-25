@@ -25,7 +25,8 @@ echo "== Quri verify ($([[ $PACK_ONLY -eq 1 ]] && echo 'pack-only' || echo 'full
 echo "-- 1. 팩 구성"
 for rel in README.md MODELS_GUIDE.md 설치시작.command \
   scripts/install.sh scripts/download_models.sh scripts/assemble_qwen_omni.sh scripts/check_models.py \
-  scripts/register_owui.py scripts/verify.sh scripts/secret_and_privacy_scan.sh \
+  scripts/register_owui.py scripts/verify.sh scripts/secret_and_privacy_scan.sh scripts/apply_omlx_tuning.py \
+  templates/omlx/settings.template.json templates/omlx/model_settings.template.json \
   templates/smart_router_v3_pipe.py templates/model_switcher.py templates/glimmer_bridge.py \
   templates/find_ui_coord_tool.py templates/holo2_worker.py templates/cua_image_window_filter.py \
   templates/glimmer_router_filter.py templates/ask_glimmer.py templates/system_prompt.template.md \
@@ -48,6 +49,105 @@ for sh in "$PACK_DIR"/scripts/*.sh "$PACK_DIR"/templates/*.sh; do
 done
 if bash -n "$PACK_DIR/설치시작.command" 2>/dev/null; then ok "bash -n 설치시작.command"; else fail "bash -n 설치시작.command"; fi
 if [[ -x "$PACK_DIR/설치시작.command" ]]; then ok "실행권한 755 설치시작.command"; else warn "실행권한 없음: 설치시작.command"; fi
+
+# 1b) oMLX 튜닝 템플릿 (JSON 파싱 · 필수 튜닝값 · 개인 키/경로 0건)
+echo "-- 1b. oMLX 튜닝 템플릿"
+if python3 - "$PACK_DIR" >/tmp/quri_omlx_tpl_check.txt 2>&1 <<'PY'
+import base64, json, os, sys
+pack = sys.argv[1]
+setp = os.path.join(pack, "templates/omlx/settings.template.json")
+msp = os.path.join(pack, "templates/omlx/model_settings.template.json")
+errs = []
+try:
+    s = json.load(open(setp, encoding="utf-8"))
+    m = json.load(open(msp, encoding="utf-8"))
+except Exception as e:
+    print("ERROR JSON:", e); sys.exit(1)
+
+# 필수 순수 튜닝값
+def expect(cond, msg):
+    if not cond:
+        errs.append(msg)
+expect(s.get("sampling", {}).get("max_context_window") == 49152, "sampling.max_context_window != 49152")
+expect(s.get("memory", {}).get("memory_guard_tier") == "custom", "memory.memory_guard_tier != custom")
+expect(s.get("memory", {}).get("memory_guard_custom_ceiling_gb") == 26.0, "memory_guard_custom_ceiling_gb != 26.0")
+expect(s.get("memory", {}).get("soft_threshold") == 0.95, "soft_threshold != 0.95")
+expect(s.get("memory", {}).get("hard_threshold") == 0.99, "hard_threshold != 0.99")
+expect(s.get("scheduler", {}).get("max_concurrent_requests") == 2, "scheduler.max_concurrent_requests != 2")
+expect(s.get("scheduler", {}).get("chunked_prefill") is True, "scheduler.chunked_prefill != true")
+expect(isinstance(s.get("cache"), dict) and s["cache"].get("enabled") is True, "cache.* missing")
+integ = s.get("integrations", {})
+expect(integ.get("splash_kv_format") == "int8", "splash_kv_format != int8")
+expect(integ.get("splash_activations") == "bf16", "splash_activations != bf16")
+expect(integ.get("splash_ane_prefill") is True, "splash_ane_prefill != true")
+expect(integ.get("splash_exact_cached_states") is False, "splash_exact_cached_states != false")
+expect(s.get("model", {}).get("hide_helper_models") is True, "model.hide_helper_models != true")
+expect(s.get("ui", {}).get("language") == "ko", "ui.language != ko")
+expect("idle_timeout_seconds" in s.get("idle_timeout", {}) and s["idle_timeout"]["idle_timeout_seconds"] is None, "idle_timeout.idle_timeout_seconds != null")
+
+# 개인/기기 종속 키 부재 (인증·모델 경로·MCP 경로·서버 별칭 등)
+expect("auth" not in s, "auth section present")
+expect("model_dir" not in s.get("model", {}) and "model_dirs" not in s.get("model", {}), "model_dir/model_dirs present")
+expect("config_path" not in s.get("mcp", {}), "mcp.config_path present")
+expect("server_aliases" not in s.get("server", {}), "server.server_aliases present")
+expect(not s.get("huggingface", {}).get("token"), "huggingface.token non-empty")
+expect(not integ.get("web_search_brave_api_key"), "web_search_brave_api_key non-empty")
+expect(not s.get("tls", {}).get("cert_file") and not s.get("tls", {}).get("key_file"), "tls cert/key path present")
+expect(s.get("logging", {}).get("log_dir") is None, "logging.log_dir non-null")
+expect(s.get("cache", {}).get("ssd_cache_dir") is None, "cache.ssd_cache_dir non-null")
+
+def walk_keys(o):
+    if isinstance(o, dict):
+        for k, v in o.items():
+            yield k, v
+            for kv in walk_keys(v):
+                yield kv
+    elif isinstance(o, list):
+        for v in o:
+            for kv in walk_keys(v):
+                yield kv
+for k, v in walk_keys(s):
+    if k in ("api_key", "secret_key", "sub_keys", "server_aliases", "config_path"):
+        errs.append("forbidden key: " + k)
+    if k in ("api_key", "secret_key", "token") and isinstance(v, str) and v:
+        errs.append("non-empty credential key: " + k)
+
+# model_settings 필수 튜닝값
+models = m.get("models", {})
+q = models.get("Swift-Qwen4-35B-A3B-Heretic-Multilingual-Fix-MLX-Splash-4bit", {})
+expect(q.get("temperature") == 0.4 and q.get("top_p") == 0.9 and q.get("top_k") == 20, "Qwen4 sampling mismatch")
+expect(q.get("repetition_penalty") == 1.06 and q.get("presence_penalty") == 0.2, "Qwen4 penalty mismatch")
+expect(q.get("thinking_budget_enabled") is True and q.get("thinking_budget_tokens") == 4096, "Qwen4 thinking budget mismatch")
+expect(q.get("dflash_enabled") is True and q.get("dflash_draft_model") == "Qwen4-35B-A3B-Dflash2", "Qwen4 dflash mismatch")
+expect(q.get("max_context_window") == 49152 and q.get("trust_remote_code") is True, "Qwen4 ctx/trust mismatch")
+g = models.get("Muse-Glimmer-1.5-30B-Uncensored-MLX-4bit", {})
+expect(g.get("temperature") == 0.7 and g.get("top_p") == 0.95 and g.get("top_k") == 64, "Glimmer sampling mismatch")
+expect(g.get("dflash_enabled") is True and g.get("dflash_draft_model") == "Muse-Glimmer-1.5-30B-DFlash2-MLX-4bit", "Glimmer dflash mismatch")
+expect(g.get("dflash_block_size") == 8 and g.get("dflash_draft_quant_enabled") is False, "Glimmer dflash block/quant mismatch")
+expect(g.get("skip_vision_encoder") is True and g.get("trust_remote_code") is True, "Glimmer vision/trust mismatch")
+for mid in ("text_encoder", "gemma-3-12b-it-4bit", "Holo2-4B-4bit"):
+    expect(mid in models, "missing model entry: " + mid)
+
+# 원문 금지 토큰 (개인어·경로·호스트) — 팩 스캔 게이트와 같은 방식으로 인코딩 보관
+FORBIDDEN_B64 = "Z29qd2gKdGFpbDRhMGQyNgpzazEwMDB3bwpra25kMTYKMTkyLjE2OC4KMTAwLjcwLgoxMDAuMTEwLgpnb21hYwovdXNlcnMvCnRzLm5ldA=="
+forbidden_tokens = [w for w in base64.b64decode(FORBIDDEN_B64).decode("utf-8").splitlines() if w] + ["auth"]
+for fp in (setp, msp):
+    raw = open(fp, "r", encoding="utf-8").read().lower()
+    for tok in forbidden_tokens:
+        if tok in raw:
+            errs.append("forbidden literal in %s: %s" % (os.path.basename(fp), tok))
+
+if errs:
+    for e in errs:
+        print("ERROR:", e)
+    sys.exit(1)
+print("OK oMLX templates: settings keys + model tuning values + 0 forbidden literals")
+PY
+then
+  ok "oMLX 튜닝 템플릿 2개 JSON·필수 튜닝값·금지 키/토큰 0건"
+else
+  fail "oMLX 튜닝 템플릿 검증 실패"; cat /tmp/quri_omlx_tpl_check.txt
+fi
 
 # 2) Python 컴파일 (팩 안에 __pycache__ 를 만들지 않도록 compile() 사용)
 echo "-- 2. Python 컴파일"
@@ -162,6 +262,24 @@ if [[ "$PACK_ONLY" -eq 0 ]]; then
   fi
 
   # 7) 라이브 서비스 헬스
+  echo "-- 6b. oMLX 권장 튜닝 적용 상태 (참고)"
+  OMLX_DIR_CHK="${OMLX_BASE_PATH:-$HOME/.omlx}"
+  if [[ -f "$OMLX_DIR_CHK/settings.json" ]]; then
+    OMLX_DRY_OUT="$(python3 "$PACK_DIR/scripts/apply_omlx_tuning.py" --template-dir "$PACK_DIR/templates/omlx" --omlx-dir "$OMLX_DIR_CHK" --quri-dir "$QURI_DIR" 2>&1 || true)"
+    if echo "$OMLX_DRY_OUT" | grep -q "settings.json: 이미 권장 튜닝값과 동일"; then
+      ok "oMLX settings.json 권장 튜닝값 반영됨"
+    else
+      warn "oMLX settings.json 에 권장 튜닝값 미반영 — bash scripts/install.sh --apply 재실행"
+    fi
+    if [[ -f "$OMLX_DIR_CHK/model_settings.json" ]] && echo "$OMLX_DRY_OUT" | grep -q "model_settings.json: 이미 권장 튜닝값과 동일"; then
+      ok "oMLX model_settings.json 권장 튜닝값 반영됨"
+    else
+      warn "oMLX model_settings.json 에 권장 튜닝값 미반영 — bash scripts/install.sh --apply 재실행"
+    fi
+  else
+    warn "oMLX settings.json 없음 — oMLX 첫 실행(환영 마법사) 후 bash scripts/install.sh --apply 재실행 시 튜닝값 병합"
+  fi
+
   echo "-- 7. 라이브 서비스 헬스"
   code_of() { curl -s -m 4 -o /dev/null -w '%{http_code}' "$1" 2>/dev/null || echo "000"; }
   c="$(code_of "http://127.0.0.1:$OWUI_PORT/health")"; [[ "$c" == "200" ]] && ok "Open WebUI :$OWUI_PORT /health 200" || fail "Open WebUI :$OWUI_PORT HTTP $c"

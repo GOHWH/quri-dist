@@ -213,6 +213,18 @@
 - 검증: `verify.sh --pack-only` **104/104**(PASS=104 WARN=0 FAIL=0) · `SHA256SUMS.txt` **51/51** · `bash -n` 12/12 · `py_compile` 28/28 · 개인정보·비밀값 스캔 0 hits(파일 55개) · 가짜 `hf`·`mflux-save`·`shasum`·`stat` 스텁 격리 테스트 **25 checks PASS**(dry-run·LoRA 3종 정확 파일/rev/rename/skip/실패 처리·조립 원자적 교체·임시 정리·스킵·디렉터리 심링크 레이아웃·raw 판별·turbo 자동 생성·실패 정리) · `설치시작.command` 메뉴 5→4 pty PASS · 기존 `install.sh` 격리 모의 설치 4종 PASS=159 WARN=1 FAIL=0 · 남은 캐비앳: macOS 실기(mflux 0.24.0·실제 14.23GB) 실실행 미수행.
 - 파일 수 53개, 압축(`quri-dist-20261225.tar.gz`) 266,845 B, SHA-256 `1df79fbefff0643258f63585a979b23c391bdd9bbbd8a2f0391f7d675533154f` (tar 소유자 `root/wheel` · Release `v2026.12.25` 첨부 교체).
 
+### 배포팩 7판 개편 — oMLX 순수 튜닝 템플릿 추가 (2026-12-26)
+- **`templates/omlx/settings.template.json` · `templates/omlx/model_settings.template.json` 신규** — 라이브 oMLX 설정에서 개인 키·경로·호스트 별칭을 걷어낸 순수 튜닝 템플릿.
+  - `settings.template.json`: `auth`(API 키·시크릿·서브 키) · `model.model_dir`/`model_dirs` · `mcp.config_path` · `server.server_aliases` 제거, `huggingface.token` · `integrations.web_search_brave_api_key` · `tls.cert_file`/`key_file` · `logging.log_dir` · `cache.ssd_cache_dir` 비움.
+  - 보존값: `sampling.max_context_window` **49152** · `memory`(`memory_guard_tier custom` · `memory_guard_custom_ceiling_gb 26.0` · `soft_threshold 0.95` · `hard_threshold 0.99`) · `scheduler`(`max_concurrent_requests 2` · `chunked_prefill true`) · `cache.*` · `integrations.splash_kv_format int8` · `splash_activations bf16` · `splash_ane_prefill true` · `splash_exact_cached_states false` · `model.hide_helper_models true` · `ui.language ko` · `idle_timeout.idle_timeout_seconds null`.
+  - `model_settings.template.json`: Swift-Qwen4-35B-A3B-Heretic-Multilingual-Fix-MLX-Splash-4bit(`temperature 0.4` · `top_p 0.9` · `top_k 20` · `repetition_penalty 1.06` · `presence_penalty 0.2` · `thinking_budget_enabled true` · `thinking_budget_tokens 4096` · `dflash_enabled true` · `dflash_draft_model Qwen4-35B-A3B-Dflash2` · `max_context_window 49152` · `trust_remote_code true`) · Muse-Glimmer-1.5-30B-Uncensored-MLX-4bit(`temperature 0.7` · `top_p 0.95` · `top_k 64` · `dflash_enabled true` · `dflash_draft_model Muse-Glimmer-1.5-30B-DFlash2-MLX-4bit` · `dflash_block_size 8` · `dflash_draft_quant_enabled false` · `skip_vision_encoder true` · `trust_remote_code true`) · `text_encoder` · `gemma-3-12b-it-4bit` · `Holo2-4B-4bit`.
+- **`scripts/apply_omlx_tuning.py` 신규 — 안전 병합**(DRY-RUN 기본 · `--apply` 반영 · `--omlx-dir`/`--quri-dir`)
+  - `~/.omlx/settings.json` 이 있으면 **화이트리스트 튜닝 키만** 병합하고 변경 시 `settings.json.bak-YYYYMMDD-HHMMSS` 로 백업. `auth` · `model_dir(s)` · `mcp.config_path` · `server_aliases` · `cors_origins` · `host`/`port` · TLS·로그 경로 · 토큰 · 프록시 · `cache.ssd_cache_dir` 등은 보존.
+  - `~/.omlx/settings.json` 이 없으면 **새로 만들지 않음** — oMLX.app 첫 실행 마법사(모델 폴더·포트·API 키)가 그대로 뜨도록 두고 템플릿을 `~/.quri/omlx/settings.template.json` 에 보관한 뒤, 첫 실행 후 재실행 안내. `model_settings.json` 은 없으면 템플릿으로 바로 생성, 있으면 모델별 튜닝 키만 병합하고 `is_pinned`·`is_default`·`is_hidden`·`is_favorite` 와 다른 모델·추가 키는 보존(백업 생성).
+- **`install.sh`** 렌더링 뒤 `[oMLX] 권장 튜닝 템플릿 병합` 단계와 계획·완료 안내 추가 · **`verify.sh`** 필수 파일 목록 + `-- 1b. oMLX 튜닝 템플릿`(JSON·필수 튜닝값·금지 키/토큰) + 전체 모드 `-- 6b. oMLX 권장 튜닝 적용 상태 (참고)` 추가 · **README.md** 팩 구성·`--apply` 단계·oMLX 권장 설정 절 갱신.
+- 검증: `secret_and_privacy_scan.sh` **0 hits**(파일 63개 · `auth`·개인어·경로 수동 grep 0건) · `SHA256SUMS.txt` **54/54** · `bash -n` 12/12 · `py_compile` 29/29 · `verify.sh --pack-only` **109/109** · 기존 설정 병합 테스트 **32/32 PASS**(인증·경로·별칭·토큰 보존 · 튜닝 반영 · `.bak-날짜` · 멱등) · `install.sh --dry-run/--apply`(temp HOME) 기존/새 환경 모두 PASS.
+- 파일 수 61개(docs/demo 스크린샷 5포함 · 현재 `main` 스냅샷), 압축(`quri-dist-20261225.tar.gz`) 3,072,329 B, SHA-256 `5e4871cfcd5d2b86889f2137896e8ca566744a74d1e104ba89e9ee793b170439` (tar 소유자 `root/wheel` · Release `v2026.12.25` 첨부 교체).
+
 ---
 
 ## 버전 요약
@@ -224,4 +236,4 @@
 | `koharu_translate` 도구 | v1.0.0 → v1.0.1 → v1.0.2 → **v1.0.3** |
 | `personal_search` 도구 | v1.0.0 → **v1.1.0** |
 | 메모리 가드 | 3계층(pinned_rules Tier1 + 스냅샷 Tier2 + 해시 가드) |
-| 배포팩(`quri-dist`) | 초판 → `설치시작.command` → 14/14 완전체 → v1.5.3 → v3.1.2/3.1.3 → 6판 → 7판(2026-12-25) → **7판 개편(2단계 설정: 기본 코어 10 + 선택 확장 6)** → 모델 다운로드 보조 메뉴·install.sh 연동 → qwen-omni-q8 자동 조립·공개 HF LoRA 3종 자동 다운로드 |
+| 배포팩(`quri-dist`) | 초판 → `설치시작.command` → 14/14 완전체 → v1.5.3 → v3.1.2/3.1.3 → 6판 → 7판(2026-12-25) → **7판 개편(2단계 설정: 기본 코어 10 + 선택 확장 6)** → 모델 다운로드 보조 메뉴·install.sh 연동 → qwen-omni-q8 자동 조립·공개 HF LoRA 3종 자동 다운로드 → oMLX 순수 튜닝 템플릿 안전 병합 |

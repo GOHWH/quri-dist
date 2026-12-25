@@ -12,10 +12,13 @@
 #   1) 비밀값 파일(~/.quri/secrets.env, chmod 600) 생성/유지 (OMLX_API_KEY · MCPO_API_KEY 등)
 #   2) templates/ 치환 → ~/owui_shared, ~/qwen-workspace, ~/upscalers, ~/images/unload_omlx_all.sh, ~/.quri, ~/.quri/servers
 #   3) 모델 폴더 심링크(~/models/<모델명> → 지정한 모델 폴더)
-#   4) scripts/register_owui.py --apply (클린 시드 등록; 개인 DB 복제 없음)
+#   4) oMLX 권장 튜닝 템플릿(templates/omlx/)을 기존 ~/.omlx 설정에 안전 병합
+#      (기존 파일은 .bak-날짜 백업 · 튜닝 키만 반영 · 인증/모델 경로/MCP 경로/서버 별칭은 보존.
+#       settings.json 이 없으면 새로 만들지 않고 첫 실행 마법사 뒤 재실행 안내 · model_settings.json 만 템플릿 생성)
+#   5) scripts/register_owui.py --apply (클린 시드 등록; 개인 DB 복제 없음)
 #      모델 드롭다운에는 {{AI_NAME}} v3(smart_router_v3) 1개만 표시 — 나머지 모델 행
 #      (Swift-Qwen4·Muse-Glimmer·Holo2-4B-4bit 등)은 삭제하지 않고 is_active=0 + meta.hidden=true 로 숨김
-#   5) scripts/verify.sh (설치 후 헬스 체크)
+#   6) scripts/verify.sh (설치 후 헬스 체크)
 #
 # 도구 구성(2단계 설정): 총 16개 = 내장 14개 + 로컬 MCP 서버 2개 (외부 PC 원격 제어 도구 제외)
 #   1단계 · 기본 코어 10개 — 설치 시 전부 ON (맥 내장 SSD 256GB에서도 가능)
@@ -694,6 +697,7 @@ echo "  프리셋: $MODEL_PRESET · 모델 루트: ${MODEL_DIRS_ARR[*]}"
 echo "  모델 목록: 표시 1종({{AI_NAME}} v3 = smart_router_v3) · 숨김 $(python3 -c "import json;d=json.load(open('$TEMPLATES_DIR/owui_seed.json'));print(sum(1 for v in d.get('models',{}).values() if int(v.get('is_active',1))==0))")행 (is_active=0 + meta.hidden=true · 행 삭제 없음)"
 echo "  포트: Open WebUI=$OWUI_PORT oMLX=$OMLX_PORT Holo2=$HOLO2_PORT mcpo=$MCPO_PORT image=$IMAGE_PORT status=$STATUS_PORT"
 echo "  헬퍼: ~/images/unload_omlx_all.sh (755 · LTX 스크립트가 호출하는 oMLX 전체 언로드 · 실패 시 LTX 중단)"
+echo "  oMLX 튜닝: templates/omlx/ (settings.template.json · model_settings.template.json) → 기존 ~/.omlx 설정은 백업 후 튜닝 키만 병합 (인증·모델 경로·MCP 경로·서버 별칭 보존)"
 echo "  사용자 설정: ui.collapseIntermediateSteps=true (중간 단계 접기 · 관리자 계정이 있을 때 반영)"
 echo "  추가(7판): koharu_translate(만화 번역)·personal_search(개인 파일 검색) · 메모리 Tier1 pinned_rules.yaml · Koharu 래퍼 ~/qwen-workspace/koharu"
 echo "  비밀값 파일: $SECRET_FILE (chmod 600)"
@@ -755,6 +759,21 @@ if [[ "$MODE" == "apply" ]]; then
     chmod 444 "$HOME/qwen-workspace/memory/pinned_rules.yaml" "$HOME/qwen-workspace/memory/pinned_rules.sha256" "$HOME/qwen-workspace/memory/.tier1_golden/pinned_rules.yaml"
     echo "  Tier1 pinned_rules.yaml sha256·444 + golden 사본 작성"
   fi
+fi
+
+# ---------- oMLX 권장 튜닝 템플릿 ----------
+echo
+echo "[oMLX] 권장 튜닝 템플릿 병합 (templates/omlx · 기존 설정은 백업 후 튜닝 키만 반영)"
+OMLX_APPLY_ARGS=(--template-dir "$TEMPLATES_DIR/omlx" --quri-dir "$QURI_DIR")
+if [[ "$MODE" == "apply" ]]; then
+  OMLX_APPLY_ARGS+=(--apply)
+fi
+set +e
+python3 "$SCRIPT_DIR/apply_omlx_tuning.py" "${OMLX_APPLY_ARGS[@]}"
+OMLX_RC=$?
+set -e
+if [[ "$OMLX_RC" -ne 0 ]]; then
+  echo "  WARN: oMLX 튜닝 템플릿 병합이 완료되지 않았습니다 (위 메시지 확인 · 기존 설정 파일은 수정되지 않았습니다)."
 fi
 
 # ---------- 모델 심링크 ----------
@@ -870,6 +889,8 @@ if [[ "$MODE" == "apply" ]]; then
   echo " 설치 단계 완료. 다음: Open WebUI / oMLX / Holo2 워커를 실행하고,"
   echo "   기본 코어의 로컬 MCP 서버 2개는 bash ~/.quri/servers/run-mcpo.sh 로 켠 뒤"
   echo "   bash scripts/verify.sh 로 헬스 체크하세요."
+  echo "   oMLX 를 아직 한 번도 실행하지 않았으면 ~/.omlx/settings.json 이 없어 튜닝값은 보류됐습니다:"
+  echo "   oMLX.app 첫 실행(환영 마법사) 후 bash scripts/install.sh --apply 를 한 번 더 실행하세요."
 else
   echo " DRY-RUN 완료: 아무것도 변경하지 않았습니다."
 fi

@@ -144,6 +144,7 @@ quri-dist-20261225/
 │   ├── download_models.sh        ← 프리셋별 HF 다운로드 보조 (--list / --dry-run · mflux-save turbo · 자동 조립 호출 · 공개 LoRA 3종 자동)
 │   ├── assemble_qwen_omni.sh     ← qwen-omni-q8 자동 조립 (mflux 0.24.0 mflux-save 8bit · --model-dir/--dry-run/--yes)
 │   ├── register_owui.py          ← 클린 시드 → Open WebUI DB 등록 (백업·무결성 검사 · 2단계 설정: 기본 코어 10 + 선택 확장 --extras)
+│   ├── apply_omlx_tuning.py      ← oMLX 튜닝 템플릿 안전 병합 (튜닝 키만 · .bak-날짜 백업 · 인증/모델 경로 보존)
 │   ├── verify.sh                 ← 설치 후 헬스 체크 (--pack-only 지원 · 내장 14/로컬 서버 2/함수 3 카운트 검증)
 │   └── secret_and_privacy_scan.sh← 개인정보·비밀값 0건 게이트
 └── templates/
@@ -174,6 +175,9 @@ quri-dist-20261225/
     │   ├── mcpo-config.template.json     ← mcpo 설정 (cua-driver + qwen-local-tools)
     │   ├── run-mcpo.sh                   ← mcpo 실행 래퍼 (MCPO_API_KEY 를 secrets.env 에서 읽음 · 755)
     │   └── com.quri.mcpo-qwen.plist.template ← launchd 등록용 예시 plist
+    ├── [oMLX 권장 튜닝 템플릿]
+    │   ├── settings.template.json       ← 인증 키·모델 경로·MCP 경로·서버 별칭을 제거한 순수 튜닝값 (개인정보 0건)
+    │   └── model_settings.template.json ← 모델별 순수 튜닝값 (Qwen4 · Glimmer · text_encoder · gemma-3-12b · Holo2)
     ├── system_prompt.template.md ← 중립 시스템 프롬프트 템플릿
     ├── permission_core.md        ← 권한 기준 문구 + 활성/비활성 도구 목록 (선택 확장 반영해 렌더링)
     └── owui_seed.json            ← 클린 Open WebUI 시드 (함수 3 · 도구 14 · 로컬 서버 2 · 모델 표시 1 + 숨김 14 · 설정 17)
@@ -226,9 +230,10 @@ quri-dist-20261225/
 
 1. `~/.quri/secrets.env` 생성/유지 (`chmod 600`), `~/.quri/install.env` 저장
 2. `templates/` 치환 → `~/owui_shared/`(내장 도구 14 + 함수/브리지), `~/qwen-workspace/`(필터·영상 스크립트), `~/images/unload_omlx_all.sh`(755 · oMLX 언로드 헬퍼), `~/upscalers/`(업스케일 파이썬), `~/.quri/servers/`(mcpo 설정·실행 스크립트·`qwen_local_tools.py`), `~/.quri/`(프롬프트·시드) (기존 파일은 `.bak-날짜` 백업)
-3. 모델 폴더 심링크: `~/models/<모델명>` → 지정한 실제 폴더
-4. `scripts/register_owui.py --apply --extras <LIST>`: SQLite 일관 백업 → `integrity_check` → 함수 3 · 내장 도구 14 · 로컬 서버 연결 2 · 모델 표시 1(`{{AI_NAME}} v3` = `smart_router_v3`, 고정 설명 줄 `Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B`) + 숨김 14행 · 설정 upsert · 관리자 `user.settings` 의 `ui.collapseIntermediateSteps=true` 병합 (기본 코어 10개 활성 + 선택 확장 ON/OFF 반영)
-5. `scripts/verify.sh`: 렌더·포트·서비스·DB 카운트·모델 검증
+3. oMLX 권장 튜닝 템플릿(`templates/omlx/`) 병합: 기존 `~/.omlx/settings.json`·`model_settings.json` 은 `.bak-날짜` 백업 후 **튜닝 키만** 반영합니다(인증 키 · `model_dir(s)` · `mcp.config_path` · `server_aliases` · `cors_origins` · TLS·로그 경로 · 토큰 등 보존). `model_settings.json` 이 없으면 템플릿으로 생성하고, `settings.json` 이 아직 없으면 oMLX 첫 실행 마법사(모델 폴더·포트·API 키)를 위해 **새로 만들지 않고** `~/.quri/omlx/settings.template.json` 에 보관한 뒤 첫 실행 후 재실행 안내를 출력합니다.
+4. 모델 폴더 심링크: `~/models/<모델명>` → 지정한 실제 폴더
+5. `scripts/register_owui.py --apply --extras <LIST>`: SQLite 일관 백업 → `integrity_check` → 함수 3 · 내장 도구 14 · 로컬 서버 연결 2 · 모델 표시 1(`{{AI_NAME}} v3` = `smart_router_v3`, 고정 설명 줄 `Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B`) + 숨김 14행 · 설정 upsert · 관리자 `user.settings` 의 `ui.collapseIntermediateSteps=true` 병합 (기본 코어 10개 활성 + 선택 확장 ON/OFF 반영)
+6. `scripts/verify.sh`: 렌더·포트·서비스·DB 카운트·모델 검증
 
 </details>
 
@@ -257,7 +262,7 @@ quri-dist-20261225/
 - **만화 번역(Koharu)**: `koharu_translate` 는 `/Applications/Koharu.app` **0.128.0** 과 Koharu 비전 모델 캐시(`koharu_job.py` 의 `AI_SSD_STORE`, 설치 시 기본 `/Volumes/AI_SSD/koharu-cache/store`)가 필요합니다. 첫 실행 때 약 977MB 비전 모델(Layout HighRes·Hayai OCR·LaMa)을 내려받고, 번역은 oMLX의 `Muse-Glimmer-1.5-30B-Uncensored-MLX-4bit`로 합니다. `~/.koharu/config.toml` 과 `~/qwen-workspace/koharu/koharu_job.py`·`koharu_mcp.py` 는 install 이 렌더·배치하며, `koharu_translate` 는 oMLX 전체 언로드 → detect·OCR·inpaint → Glimmer 번역 → PNG → Qwen4 재로드 순서로 동작합니다.
 - **개인 파일 검색**: `personal_search`(`search_personal_files`)는 `~/qwen-workspace`·`~/Documents`·`~/Desktop`·`~/Downloads` 를 파일명·내용으로 검색합니다(자격증명·토큰·`.open-webui` 등 차단 경로 제외, TCC 막힌 폴더는 루트별 타임아웃으로 건너뜀). macOS 전체 디스크 접근 권한은 사용자가 직접 허용해야 합니다.
 - **영상·업스케일**: `video_gen` 은 `~/qwen-workspace/run_ltx_25.sh`·`run_ltx_10eros.sh` 를 호출하고, 두 스크립트는 공통 헬퍼 `~/images/unload_omlx_all.sh`(755 · 실패 시 LTX 중단)와 `~/ltx-2-mlx-venv/bin/ltx-2-mlx`, `~/upscalers/spandrel-venv/bin/python`(업스케일러)을 사용합니다. 해당 venv와 업스케일 모델(`~/upscalers/models/2xNomosUni_span_multijpg.pth`)은 모델과 함께 별도로 준비하세요(없으면 업스케일만 실패하고 원본 영상은 유지됩니다).
-- **oMLX 권장 설정 (원본 라이브 기준 · oMLX 0.8.9)**: oMLX `settings.json` / `model_settings.json` 은 oMLX 앱에서 설정합니다(이 팩에는 개인 설정을 싣지 않았습니다). 권장값: `sampling.max_context_window` **49152** · Qwen4 per-model `max_context_window` **49152** · `turboquant_kv_enabled` **false**(bf16 KV) · `scheduler.max_concurrent_requests` **2** · Qwen4-35B-A3B `dflash_enabled` **true**(드래프터 `Qwen4-35B-A3B-Dflash2`) · `integrations.splash_exact_cached_states` **false**
+- **oMLX 권장 설정 (원본 라이브 기준 · oMLX 0.8.9)**: 개인 키·경로·호스트 별칭을 제거한 순수 튜닝 템플릿을 포함합니다 — `templates/omlx/settings.template.json` · `templates/omlx/model_settings.template.json`. `install.sh --apply`(또는 `python3 scripts/apply_omlx_tuning.py --apply`)가 기존 `~/.omlx/settings.json`·`model_settings.json` 을 `.bak-날짜` 로 백업한 뒤 **튜닝 키만** 병합하며, 인증 키 · `model_dir(s)` · `mcp.config_path` · `server_aliases` 등은 그대로 보존합니다. `~/.omlx/settings.json` 이 아직 없으면 oMLX.app 첫 실행 마법사(모델 폴더·포트·API 키)를 방해하지 않도록 새로 만들지 않고 템플릿을 `~/.quri/omlx/settings.template.json` 에 보관하며, 첫 실행 뒤 `bash scripts/install.sh --apply` 를 다시 실행하면 병합됩니다(`model_settings.json` 은 없으면 템플릿으로 바로 생성). 권장값: `sampling.max_context_window` **49152** · Qwen4 per-model `max_context_window` **49152** · `turboquant_kv_enabled` **false**(bf16 KV) · `scheduler.max_concurrent_requests` **2** · Qwen4-35B-A3B `dflash_enabled` **true**(드래프터 `Qwen4-35B-A3B-Dflash2`) · `integrations.splash_exact_cached_states` **false**
 
 ### 모델 목록(드롭다운) — `{{AI_NAME}} v3` 1개만 표시
 
@@ -351,6 +356,7 @@ A. `bash scripts/secret_and_privacy_scan.sh .` 를 실행하면 0건인지 검�
 ### 변경 이력 요약
 
 - **7판 (`quri-dist-20261225`, 2026-12-25)** — 도구 16/16 완전체(`내장 14 + 로컬 서버 2`, 외부 PC 원격 제어 도구 제외) · `cua_image_window` **v1.6.2** · `koharu_translate` **v1.0.3** · `personal_search` · 메모리 3계층 가드 · `smart_router_v3` **v3.1.3** · oMLX **0.8.9** 안내 · 모델 숨김(`{{AI_NAME}} v3` 1개만 표시) 반영
+  - **oMLX 순수 튜닝 템플릿 추가 (2026-12-26)** — `templates/omlx/settings.template.json` · `model_settings.template.json`(개인 키·경로·호스트 별칭 제거) · `scripts/apply_omlx_tuning.py` 안전 병합(기존 설정 `.bak-날짜` 백업 · 인증/모델 경로 보존) · `install.sh`/`verify.sh` 연결
   - `cua_image_window` **v1.6.2** — 2단계 턴 서킷 브레이커 `[TURN-BRAKE]` Soft→Hard · `~/.open-webui/uploads` 전체 나열 차단 `SCOPE_VIOLATION` · 도구 출력 3,000자 초과 Head/Tail 다이제스트 · provider_batch 언랩·UI 트리 슬림
   - `koharu_translate` **v1.0.3** — Koharu 0.128.0 만화 번역 래퍼: oMLX 전체 언로드 → detect·OCR·inpaint → Glimmer 번역 → PNG → 재로드 · 0블록 해시 캐시 `no_text_cache.json` + `koharu_job.py`·`koharu_mcp.py`·`koharu_config.toml`(→ `~/.koharu/config.toml`)
   - `personal_search` — `search_personal_files` 개인 파일·메모 통합 검색 v1.1.0 · 차단 경로 제외 · 루트별 TCC 타임아웃

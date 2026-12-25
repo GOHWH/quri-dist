@@ -85,5 +85,15 @@
   - download_models --preset full 실제(스텁): turbo(mflux) → omni assemble → LoRA 3종 → hf 저장소 모두 rc=0 · 실패=0
   - 설치시작.command 메뉴 5 → 4 (pty): 미리보기 · 취소 · 실제 조립(fake 스텁) → qwen-omni-q8 완성 · 기존 pty 시나리오 A~F 유지 PASS
   - 남은 캐비앳: macOS 실기(mflux 0.24.0 · 실제 14.23GB 다운로드 · 32GB 메모리)에서의 실실행은 미수행
- 결론: 2단계 설정(기본 코어 10 + 선택 확장 6) 개편 + 모델 다운로드 보조 메뉴·install.sh 연동 + 고정 모델 설명 줄 + 상태창 안내 + qwen-omni-q8 자동 조립/공개 HF LoRA 3종 자동 다운로드 반영 · 모든 검증 통과
+[11] oMLX 순수 튜닝 템플릿 추가·안전 병합 (2026-12-26 추가)   PASS
+  - 추가 파일: templates/omlx/settings.template.json · templates/omlx/model_settings.template.json · scripts/apply_omlx_tuning.py
+  - 원본: 맥미니 /Volumes/AI_SSD/backups/quri-lite-20261225.tar.gz 안 configs/omlx(settings.json sha256 8c8d1c34… · model_settings.json sha256 f268ea8a…)를 읽기 전용으로 확인(라이브 ~/.omlx 미변경)
+  - 정화(settings.template.json): auth(API 키·시크릿·서브키) · model.model_dir/model_dirs · mcp.config_path · server.server_aliases 제거 · huggingface.token · web_search_brave_api_key · tls cert/key · logging.log_dir · cache.ssd_cache_dir 비움 (금지 토큰·auth·경로 수동 grep 0건)
+  - 보존 튜닝값: sampling.max_context_window 49152 · memory(memory_guard_tier custom · custom_ceiling 26.0 · soft 0.95 · hard 0.99 · prefill 가드) · scheduler(max_concurrent_requests 2 · chunked_prefill true) · cache.* · integrations.splash_(kv_format int8 · activations bf16 · ane_prefill true · exact_cached_states false) · model.hide_helper_models true · ui.language ko · idle_timeout.idle_timeout_seconds null
+  - model_settings.template.json: Qwen4(온도 0.4 · top_p 0.9 · top_k 20 · repetition 1.06 · presence 0.2 · thinking_budget 4096 · dflash Qwen4-35B-A3B-Dflash2 · 49152) · Glimmer(0.7/0.95/64 · dflash Muse-Glimmer-1.5-30B-DFlash2-MLX-4bit · block 8 · skip_vision_encoder true) · text_encoder · gemma-3-12b-it-4bit · Holo2-4B-4bit
+  - apply_omlx_tuning.py 안전 병합(apply/DRY-RUN): settings.json 은 화이트리스트 튜닝 키만 병합 · auth/model_dir(s)/mcp.config_path/server_aliases/cors/host·port/TLS·로그 경로/토큰/프록시/ssd_cache_dir 보존 · 변경 시 .bak-YYYYMMDD-HHMMSS 백업 · model_settings.json 은 모델별 튜닝 키만 병합(UI 상태 키 is_pinned/is_default/is_hidden/is_favorite 와 다른 모델·추가 키 보존) · settings.json 이 없으면 새로 만들지 않고 ~/.quri/omlx/settings.template.json 보관 + oMLX 첫 실행 마법사 뒤 재실행 안내 · model_settings.json 없으면 템플릿 생성
+  - 격리 테스트(existing fixture): 32/32 PASS — 인증·모델 경로·MCP 경로·server_aliases·cors·host/port·TLS·log_dir·ssd_cache_dir·프록시·HF/brave 토큰 보존, 튜닝값 반영, 백업 원본 일치, UI 상태/커스텀 모델 보존, 재실행 시 건너뜀(멱등) 확인
+  - install.sh --dry-run/--apply(temp HOME): 기존 ~/.omlx 병합 + .bak-날짜 생성 PASS · ~/.omlx 없는 새 환경: settings.json 미생성 · model_settings.json 생성 · 템플릿 보관 PASS
+  - 검증: secret_and_privacy_scan.sh PASS 0 hits(파일 63개) · SHA256SUMS 54/54 · bash -n 12/12 · py_compile 29/29 · verify.sh --pack-only PASS=109 WARN=0 FAIL=0 · verify.sh 전체 모드 6b oMLX 적용 상태 확인(PASS/WARN)
+ 결론: 2단계 설정(기본 코어 10 + 선택 확장 6) 개편 + 모델 다운로드 보조 메뉴·install.sh 연동 + 고정 모델 설명 줄 + 상태창 안내 + qwen-omni-q8 자동 조립/공개 HF LoRA 3종 자동 다운로드 + oMLX 순수 튜닝 템플릿 안전 병합 반영 · 모든 검증 통과
 ================================================================
