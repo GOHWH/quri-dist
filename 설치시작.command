@@ -39,9 +39,10 @@ while true; do
   echo "  2) 실제 설치 진행 (1단계 기본 코어 + 2단계 선택 체크리스트)"
   echo "  3) 모델 폴더만 점검"
   echo "  4) 도구 16개 구성 · 2단계 설정 안내 보기"
+  echo "  5) 모델 다운로드 보조 (목록 / 미리보기 / 받기)"
   echo "  0) 종료"
   echo
-  if ! read -r -p "번호를 선택하세요 [0-4]: " choice; then
+  if ! read -r -p "번호를 선택하세요 [0-5]: " choice; then
     exit 0
   fi
   case "$choice" in
@@ -152,12 +153,114 @@ while true; do
       echo "──────────────────────────────────────────────────────────────"
       wait_enter
       ;;
+    5)
+      while true; do
+        echo
+        echo "▶ 모델 다운로드 보조 — scripts/download_models.sh (기본은 아무것도 받지 않습니다)"
+        echo "  1) 모델 목록·용량 보기 (--list)"
+        echo "  2) 다운로드 명령 미리보기 (--dry-run)"
+        echo "  3) 실제 다운로드 받기 (--preset · --dest)"
+        echo "  0) 뒤로가기"
+        echo
+        if ! read -r -p "번호를 선택하세요 [0-3]: " dl_sub; then
+          exit 0
+        fi
+        case "$dl_sub" in
+          1)
+            bash "$PACK_DIR/scripts/download_models.sh" --list
+            rc=$?
+            echo
+            if [[ $rc -eq 0 ]]; then
+              echo "✔ 모델 목록을 표시했습니다. [수동] 표시된 모델은 공개 배포가 없어 직접 확보·변환이 필요합니다."
+            else
+              echo "✖ 모델 목록 출력이 종료 코드 $rc 로 끝났습니다. 위 메시지를 확인하세요."
+            fi
+            wait_enter
+            ;;
+          2)
+            read -r -p "   프리셋 [lite / standard / full · 기본 standard]: " dl_preset || true
+            [[ -z "$dl_preset" ]] && dl_preset="standard"
+            case "$dl_preset" in
+              lite|standard|full) ;;
+              *) echo "   WARN: 알 수 없는 프리셋 '$dl_preset' → standard 로 진행합니다."; dl_preset="standard" ;;
+            esac
+            read -r -p "   저장 폴더 [기본: $HOME/models]: " dl_dest || true
+            [[ -z "$dl_dest" ]] && dl_dest="$HOME/models"
+            echo
+            bash "$PACK_DIR/scripts/download_models.sh" --preset "$dl_preset" --dest "$dl_dest" --dry-run
+            rc=$?
+            echo
+            if [[ $rc -eq 0 ]]; then
+              echo "✔ 미리보기 완료 (아무것도 받지 않았습니다). 실제로 받으려면 3번을 선택하세요."
+            else
+              echo "✖ 미리보기가 종료 코드 $rc 로 끝났습니다. 위 메시지를 확인하세요."
+            fi
+            wait_enter
+            ;;
+          3)
+            if ! command -v hf >/dev/null 2>&1 && ! command -v huggingface-cli >/dev/null 2>&1; then
+              echo
+              echo "✖ Hugging Face CLI(hf 또는 huggingface-cli)가 아직 설치되어 있지 않습니다."
+              echo "   설치 안내 (하나만 하면 됩니다):"
+              echo "     · uv 사용:   uv tool install huggingface_hub   (또는 pipx install huggingface_hub)"
+              echo "     · pip 사용:  python3 -m pip install -U 'huggingface_hub[cli]'"
+              echo "     · Homebrew:  brew install huggingface_hub"
+              echo "   설치 확인:     hf --version  (또는 huggingface-cli --version)"
+              echo "   자세히:        https://huggingface.co/docs/huggingface_hub/guides/cli"
+              echo
+              echo "   지금은 건너뛰어도 됩니다. 나중에 5번 메뉴의 3번을 다시 선택하거나 직접:"
+              echo "     bash scripts/download_models.sh --preset <lite|standard|full> --dest \"$HOME/models\""
+              echo "   [수동] 표시된 모델은 직접 확보·변환이 필요합니다 (MODELS_GUIDE.md)."
+              echo
+              echo "(건너뜁니다 — 실패가 아닙니다.)"
+              wait_enter
+              continue
+            fi
+            read -r -p "   프리셋 [lite / standard / full · 기본 standard]: " dl_preset || true
+            [[ -z "$dl_preset" ]] && dl_preset="standard"
+            case "$dl_preset" in
+              lite|standard|full) ;;
+              *) echo "   WARN: 알 수 없는 프리셋 '$dl_preset' → standard 로 진행합니다."; dl_preset="standard" ;;
+            esac
+            read -r -p "   저장 폴더 [기본: $HOME/models]: " dl_dest || true
+            [[ -z "$dl_dest" ]] && dl_dest="$HOME/models"
+            echo
+            echo "   프리셋=$dl_preset · 저장 폴더=$dl_dest"
+            echo "   용량 참고: lite 약 60.5GB · standard 약 68.2GB · full 약 253.5GB"
+            read -r -p "   지금 내려받을까요? (y/N): " dl_yn || true
+            case "$dl_yn" in
+              y|Y|yes|YES)
+                bash "$PACK_DIR/scripts/download_models.sh" --preset "$dl_preset" --dest "$dl_dest"
+                rc=$?
+                echo
+                if [[ $rc -eq 0 ]]; then
+                  echo "✔ 다운로드 보조가 끝났습니다. 이어서 모델 점검:"
+                  echo "   python3 scripts/check_models.py --preset $dl_preset --model-dir \"$dl_dest\""
+                else
+                  echo "✖ 다운로드가 종료 코드 $rc 로 끝났습니다. 위 메시지를 확인하세요."
+                fi
+                wait_enter
+                ;;
+              *)
+                echo "취소했습니다. 아무것도 내려받지 않았습니다."
+                ;;
+            esac
+            ;;
+          0|"")
+            break
+            ;;
+          *)
+            echo "잘못된 선택입니다. 0~3 중에서 입력해 주세요."
+            ;;
+        esac
+      done
+      ;;
     0|q|Q)
       echo "종료합니다."
       exit 0
       ;;
     *)
-      echo "잘못된 선택입니다. 0~4 중에서 입력해 주세요."
+      echo "잘못된 선택입니다. 0~5 중에서 입력해 주세요."
       ;;
   esac
 done

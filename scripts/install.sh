@@ -56,7 +56,7 @@ usage() {
 Quri 설치 마법사 (2단계 설정 · 도구 16개 = 1단계 기본 코어 10개 + 2단계 선택 확장 6개)
   --apply                 실제로 반영 (없으면 DRY-RUN)
   --dry-run               변경 없이 계획만 출력 (기본)
-  --non-interactive       질문 없이 --config/옵션/기본값 사용
+  --non-interactive       질문 없이 --config/옵션/기본값 사용 (--yes 별칭)
   --config FILE           KEY=VALUE 설정 파일 (configs/install-config.sample.env 참고)
   --user-name NAME        사용자 이름
   --user-address ADDR     사용자 호칭
@@ -128,7 +128,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --apply) MODE="apply"; shift ;;
     --dry-run) MODE="dryrun"; shift ;;
-    --non-interactive) NONINTERACTIVE=1; shift ;;
+    --non-interactive|--yes|-y) NONINTERACTIVE=1; shift ;;
     --config) shift 2 ;;
     --user-name) USER_NAME="${2:-}"; shift 2 ;;
     --user-address) USER_ADDRESS="${2:-}"; shift 2 ;;
@@ -289,21 +289,169 @@ for d in "${MODEL_DIRS_ARR[@]}"; do CHECK_ARGS+=(--model-dir "$d"); done
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/quri-install.XXXXXX")"
 trap 'rm -rf "$TMP_DIR"' EXIT
 CHECK_JSON="$TMP_DIR/models.json"
-set +e
-python3 "$SCRIPT_DIR/check_models.py" --preset "$MODEL_PRESET" "${CHECK_ARGS[@]}"
-CHECK_RC=$?
-python3 "$SCRIPT_DIR/check_models.py" --json --preset "$MODEL_PRESET" "${CHECK_ARGS[@]}" > "$CHECK_JSON" 2>/dev/null
-set -e
+
+FIRST_MODEL_ROOT="${MODEL_DIRS_ARR[0]}"
+FIRST_MODEL_ROOT="${FIRST_MODEL_ROOT/#\~/$HOME}"
+DOWNLOAD_HELPER="$SCRIPT_DIR/download_models.sh"
+MODEL_DOWNLOAD_RAN=0
+
+run_model_check() {
+  set +e
+  python3 "$SCRIPT_DIR/check_models.py" --preset "$MODEL_PRESET" "${CHECK_ARGS[@]}"
+  CHECK_RC=$?
+  python3 "$SCRIPT_DIR/check_models.py" --json --preset "$MODEL_PRESET" "${CHECK_ARGS[@]}" > "$CHECK_JSON" 2>/dev/null
+  set -e
+  if [[ "$CHECK_RC" -ne 0 ]]; then
+    echo "  WARN: 선택한 프리셋의 일부 모델이 아직 없습니다. MODELS_GUIDE.md 를 보고 먼저 받으세요."
+    echo "        (설치는 계속 진행하며, 없는 모델은 심링크를 건너뜁니다.)"
+  else
+    echo "  OK: 선택한 프리셋 모델이 모두 확인되었습니다."
+  fi
+}
+
+ask_dl_preset_dest() {
+  # 결과는 호출자(model_download_menu)의 지역변수 DL_PRESET · DL_DEST 에 담긴다 (bash 동적 스코프)
+  local _p="" _d=""
+  read -r -p "    프리셋 [lite / standard / full · 기본 $MODEL_PRESET]: " _p || true
+  [[ -z "$_p" ]] && _p="$MODEL_PRESET"
+  case "$_p" in
+    lite|standard|full) ;;
+    *) echo "    WARN: 알 수 없는 프리셋 '$_p' → $MODEL_PRESET 로 진행합니다."; _p="$MODEL_PRESET" ;;
+  esac
+  read -r -p "    저장 폴더 [기본: $FIRST_MODEL_ROOT]: " _d || true
+  [[ -z "$_d" ]] && _d="$FIRST_MODEL_ROOT"
+  DL_PRESET="$_p"
+  DL_DEST="${_d/#\~/$HOME}"
+}
+
+register_dl_dest() {
+  # 다운로드 대상 폴더가 설치 시 입력한 모델 폴더 목록에 없으면 검사·심링크 대상에 추가
+  local known=0 d nd
+  for d in "${MODEL_DIRS_ARR[@]}"; do
+    nd="${d/#\~/$HOME}"
+    [[ "$nd" == "$1" ]] && known=1
+  done
+  if [[ "$known" -eq 0 ]]; then
+    MODEL_DIRS_ARR+=("$1")
+    CHECK_ARGS+=(--model-dir "$1")
+  fi
+}
+
+model_download_menu() {
+  # 대화형: scripts/download_models.sh 목록(--list) / 미리보기(--dry-run) / 실제 다운로드(--preset · --dest)
+  local choice="" DL_PRESET="" DL_DEST="" yn="" rc=0
+  while true; do
+    echo
+    echo "  ── 모델 다운로드 보조 (scripts/download_models.sh) ──"
+    echo "    1) 모델 목록·용량 보기 (--list)"
+    echo "    2) 다운로드 명령 미리보기 (--dry-run)"
+    echo "    3) 실제로 내려받기 (--preset $MODEL_PRESET · --dest $FIRST_MODEL_ROOT)"
+    echo "    0) 건너뛰기 (다음 단계로 계속)"
+    read -r -p "    선택 [0-3]: " choice || true
+    case "$choice" in
+      1)
+        set +e
+        bash "$DOWNLOAD_HELPER" --list
+        rc=$?
+        set -e
+        if [[ "$rc" -eq 0 ]]; then
+          echo "    [수동] 표시된 모델은 공개 배포가 없어 직접 확보·변환이 필요합니다."
+        else
+          echo "    WARN: 모델 목록 출력이 종료 코드 $rc 로 끝났습니다(위 메시지 확인)."
+        fi
+        ;;
+      2)
+        ask_dl_preset_dest
+        set +e
+        bash "$DOWNLOAD_HELPER" --preset "$DL_PRESET" --dest "$DL_DEST" --dry-run
+        rc=$?
+        set -e
+        if [[ "$rc" -eq 0 ]]; then
+          echo "    (미리보기만 출력했습니다 — 아무것도 내려받지 않았습니다. 받으려면 3번)"
+        else
+          echo "    WARN: 미리보기가 종료 코드 $rc 로 끝났습니다(위 메시지 확인)."
+        fi
+        ;;
+      3)
+        if ! command -v hf >/dev/null 2>&1 && ! command -v huggingface-cli >/dev/null 2>&1; then
+          echo
+          echo "    Hugging Face CLI(hf 또는 huggingface-cli)가 아직 설치되어 있지 않습니다."
+          echo "    설치 안내 (하나만 하면 됩니다):"
+          echo "      · uv:    uv tool install huggingface_hub   (또는 pipx install huggingface_hub)"
+          echo "      · pip:   python3 -m pip install -U 'huggingface_hub[cli]'"
+          echo "      · brew:  brew install huggingface_hub"
+          echo "      확인:    hf --version   (또는 huggingface-cli --version)"
+          echo "      참고:    https://huggingface.co/docs/huggingface_hub/guides/cli"
+          echo "    지금은 건너뛰고 나중에 이 메뉴를 다시 실행해도 됩니다."
+          echo "    [수동] 표시된 모델은 공개 배포가 없어 직접 확보·변환이 필요합니다."
+        else
+          ask_dl_preset_dest
+          echo "    프리셋=$DL_PRESET · 대상=$DL_DEST"
+          echo "    용량 참고: lite 약 60.5GB · standard 약 68.2GB · full 약 253.5GB"
+          read -r -p "    지금 내려받을까요? (y/N): " yn || true
+          case "$yn" in
+            y|Y|yes|YES)
+              register_dl_dest "$DL_DEST"
+              set +e
+              bash "$DOWNLOAD_HELPER" --preset "$DL_PRESET" --dest "$DL_DEST"
+              rc=$?
+              set -e
+              MODEL_DOWNLOAD_RAN=1
+              if [[ "$rc" -eq 0 ]]; then
+                echo "    ✔ 다운로드 보조가 끝났습니다. 이어서 모델 검사를 다시 실행합니다."
+              else
+                echo "    WARN: 다운로드 보조가 종료 코드 $rc 로 끝났습니다(위 메시지 확인). 계속 확인합니다."
+              fi
+              return 0
+              ;;
+            *)
+              echo "    취소했습니다. 아무것도 내려받지 않았습니다."
+              ;;
+          esac
+        fi
+        ;;
+      0|"")
+        echo "    건너뜁니다. 다음 단계로 계속합니다."
+        return 0
+        ;;
+      *)
+        echo "    잘못된 선택입니다. 0~3 중에서 입력해 주세요."
+        ;;
+    esac
+  done
+}
+
+run_model_check
 if [[ "$CHECK_RC" -ne 0 ]]; then
-  echo "  WARN: 선택한 프리셋의 일부 모델이 아직 없습니다. MODELS_GUIDE.md 를 보고 먼저 받으세요."
-  echo "        (설치는 계속 진행하며, 없는 모델은 심링크를 건너뜁니다.)"
-else
-  echo "  OK: 선택한 프리셋 모델이 모두 확인되었습니다."
+  if [[ "$MODE" == "apply" ]] && is_tty; then
+    echo
+    echo "  누락·불완전한 모델을 지금 내려받을까요? (scripts/download_models.sh)"
+    echo "    · 프리셋 $MODEL_PRESET · 대상 $FIRST_MODEL_ROOT"
+    echo "    · 목록(--list) / 미리보기(--dry-run) / 실제 다운로드 중 골라 진행할 수 있고, [수동] 모델은 별도 확보가 필요합니다."
+    read -r -p "  모델 다운로드 보조 실행 (y/N): " _dl_yn || true
+    case "$_dl_yn" in
+      y|Y|yes|YES)
+        model_download_menu
+        if [[ "$MODEL_DOWNLOAD_RAN" -eq 1 ]]; then
+          echo
+          echo "  다운로드 후 모델 검사를 다시 실행합니다: scripts/check_models.py --preset $MODEL_PRESET"
+          run_model_check
+          if [[ "$CHECK_RC" -ne 0 ]]; then
+            echo "  안내: 다시 검사해도 일부 모델이 남아 있습니다(심링크는 확인된 모델만 연결합니다)."
+            echo "        나중에 다시: bash scripts/download_models.sh --preset $MODEL_PRESET --dest \"$FIRST_MODEL_ROOT\""
+          fi
+        fi
+        ;;
+      *)
+        echo "  건너뜁니다. 나중에: bash scripts/download_models.sh --preset $MODEL_PRESET --dest \"$FIRST_MODEL_ROOT\""
+        ;;
+    esac
+  else
+    echo "  모델 내려받기(실행 가능한 한 줄): bash scripts/download_models.sh --preset $MODEL_PRESET --dest \"$FIRST_MODEL_ROOT\""
+  fi
 fi
 
 # 영상·업스케일 스크립트 기본 경로 (check_models.json 에서 실제 위치를 찾으면 그 경로 사용)
-FIRST_MODEL_ROOT="${MODEL_DIRS_ARR[0]}"
-FIRST_MODEL_ROOT="${FIRST_MODEL_ROOT/#\~/$HOME}"
 _MDIRS=()
 while IFS= read -r _md; do _MDIRS+=("$_md"); done < <(python3 - "$CHECK_JSON" "$FIRST_MODEL_ROOT" <<'PY'
 import json, os, sys

@@ -24,6 +24,7 @@ usage() {
 
 참고:
   - 공개 배포가 없거나 수동 변환이 필요한 모델은 MANUAL 로 표시되어 건너뜁니다.
+  - MANUAL 모델(loras 5개 구성 약 2.0GB · qwen-omni-q8 로컬 q8 조립)의 출처·절차는 MODELS_GUIDE.md 를 보세요.
   - 다운로드 후 scripts/check_models.py 로 존재·최소 크기를 반드시 검증하세요.
   - Hugging Face CLI(faster) 'hf' 또는 'huggingface-cli' 가 필요합니다.
 EOF
@@ -55,7 +56,7 @@ EOF
     standard)
       cat <<'EOF'
 z-image-turbo-4bit|Tongyi-MAI/Z-Image-Turbo||mflux 4bit 변환본
-loras|MANUAL||공개 배포 없음 — 별도 확보/로컬 변환
+loras|MANUAL||5개 구성(약 2.0GB) — MODELS_GUIDE.md 참조 (Civitai 2 · HF 3)
 EOF
       ;;
     full)
@@ -63,7 +64,7 @@ EOF
 ltx-2.5-q8|dgrauet/ltx-2.5-mlx-q8||영상 LTX 2.5 q8
 LTX-2.3-10Eros-MLX-q8|TenStrip/LTX2.3-10Eros||영상 LTX 2.3 10Eros (MLX int8 변환본)
 qwen-2.1-turbo-q8|Qwen/Qwen-Image-2.1-Turbo||Qwen-Image-2.1-Turbo (mflux q8 변환본)
-qwen-omni-q8|MANUAL||공개 배포 없음 — 로컬 mflux 변환본
+qwen-omni-q8|MANUAL||로컬 q8 조립 — 원본 HF: chatrlabs/Qwen-Image-2.1-Uncensored-Omni (+ qwen-2.1-turbo-q8 text encoder/VAE)
 text-encoders|mlx-community/gemma-3-12b-it-4bit|gemma-3-12b-it-4bit|LTX 텍스트 인코더 번들
 EOF
       ;;

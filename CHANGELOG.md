@@ -187,6 +187,15 @@
 - 검증: `verify.sh --pack-only` **101/101** · `SHA256SUMS.txt` **50/50** · bash -n 11/11 · py_compile 28/28 · 격리 모의 설치(빈 합성 DB) `--extras none` 10/16 · `image_gen,video_gen` 12/16 · `all` 16/16 · `1,4` 12/16 모두 verify **PASS=156 WARN=1 FAIL=0**(WARN=1 은 샌드박스 모델 미존재 경고) · 개인정보·비밀값 스캔 **0건**(54파일).
 - 파일 수 52개, 압축(`quri-dist-20261225.tar.gz`) 250,625 B, SHA-256 `a78ea7aa1959f7f57e7595ec623604177073333066e5883902336f7a749b0abe` (tar 소유자 `root/wheel`).
 
+### 배포팩 7판 개편 — `설치시작.command` 모델 다운로드 보조 메뉴 · `install.sh` 연동
+- `설치시작.command` 메뉴에 `5` 모델 다운로드 보조 추가: ① 모델 목록·용량 보기(`--list`) ② 다운로드 명령 미리보기(`--dry-run`, 프리셋·저장 폴더 입력 · 기본 `~/models`) ③ 실제 다운로드(`--preset` · `--dest`). `hf` / `huggingface-cli` 가 없으면 설치 안내만 깨끗하게 출력하고 실패 처리하지 않음 · `[수동]` 모델 안내 유지 · `0` 뒤로가기. 기존 1~4 번호는 그대로.
+- `scripts/install.sh`: `check_models.py` 에서 선택 프리셋 모델이 누락·불완전할 때
+  - 대화형(`--apply` + tty): 그 자리에서 `download_models.sh` 실행 여부를 묻고 목록/미리보기/실제 다운로드를 고를 수 있으며, 실제 다운로드가 끝나면 `check_models.py` 를 다시 돌려 갱신된 결과로 심링크 등 다음 단계를 계속함. 다른 폴더에 받으면 검사·심링크 대상에 추가.
+  - 비대화형(`--dry-run` · non-tty · `--non-interactive`/`--yes`): 멈추지 않고 실행 가능한 한 줄(`bash scripts/download_models.sh --preset <preset> --dest "<경로>"`)만 안내.
+- 검증: `install.sh` 대화형(pty) — 누락 시 다운로드 프롬프트 표시 · 건너뛰기/목록/미리보기/미설치 안내/가짜 `hf` 로 실제 다운로드 후 재검사 동작 확인, 비대화형 `--dry-run` 안내 줄 출력 확인.
+- `MODELS_GUIDE.md` · `download_models.sh`: `qwen-omni-q8` 은 `MANUAL` 유지 + 로컬 조립 절차 요약(원본 HF `chatrlabs/Qwen-Image-2.1-Uncensored-Omni` BF16 transformer + `qwen-2.1-turbo-q8` text encoder/VAE → 로컬 q8), `loras` 는 5개 구성(Civitai 2 · HF 3) 표와 약 2.0GB 안내(기존 1.78GB 는 병기). `check_models.py` 기준값(최소 파일 수·용량)은 그대로.
+- 파일 수 52개, 압축(`quri-dist-20261225.tar.gz`) 크기·SHA-256 은 아래 최신값(Release `v2026.12.25` 첨부와 동일).
+
 ---
 
 ## 버전 요약

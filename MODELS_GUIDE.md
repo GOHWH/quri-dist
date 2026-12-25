@@ -51,10 +51,22 @@ bash scripts/download_models.sh --preset lite --dest "<MODEL_ROOT>"
 | # | 모델명(폴더명) | 역할 | 예상 용량 | Hugging Face 저장소 (참고) | 배치 경로 |
 |---|---|---|---:|---|---|
 | 6 | `z-image-turbo-4bit` | 이미지 생성 Z-Image-Turbo 4bit | 5.90 GB | `Tongyi-MAI/Z-Image-Turbo` *(mflux 4bit 변환본)* | `~/models/` |
-| 7 | `loras` | LoRA 모음 (Z-Image 등) | 1.78 GB | *(공개 배포 없음 — 별도 확보/로컬 변환)* | `~/models/` |
+| 7 | `loras` | LoRA 모음 (Z-Image · Qwen · LTX · Omni, 5개 구성) | 1.78 GB (애니메 LoRA 2개 포함 시 약 2.0 GB) | *(Civitai 2 · Hugging Face 3 — 아래 `loras` 5개 구성 표 참고)* | `~/models/` |
 
 - `z-image-turbo-4bit` 는 `transformer/`, `text_encoder/`, `vae/`, `tokenizer/` 하위 폴더와 인덱스 파일이 있어야 합니다.
 - `loras` 는 `.safetensors` 파일이 4개 이상 있는 폴더입니다.
+
+**`loras` 5개 구성 (약 2.0 GB)** — 기록된 구성이며, 각 출처에서 받아 `loras` 폴더에 모읍니다.
+
+| # | LoRA 이름 | 출처 |
+|---|---|---|
+| 1 | `Z-Image NSFW UNLOCKED V1` | Civitai — `The_Midnight_Lab` *(직접 다운로드 제한 시 HF 미러 활용)* |
+| 2 | `Qwen 2.1 UNLOCKED V1` | Civitai — `The_Midnight_Lab` *(직접 다운로드 제한 시 HF 미러 활용)* |
+| 3 | `Omni Turbo 8-step` | Hugging Face `chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1` |
+| 4 | `retro-90s-anime` 계열 애니메 LoRA | Hugging Face `Muapi/retro-90-s-anime-style-lora-ltx-2.3` |
+| 5 | Fantasy Anime Style LoRA | Hugging Face `vrgamedevgirl84/LTX_2.3_Fantasy_Anime_Style_LoRa` |
+
+> 예상 용량 `1.78 GB` 는 애니메 LoRA 2개를 더하기 전 수치일 가능성이 있어, 5개 구성 기준으로는 **약 2.0 GB** 로 봅니다. 위 프리셋 합계(Standard 약 68.2 GB · Full 약 253.5 GB)는 기존 1.78 GB 기준 값입니다.
 
 ---
 
@@ -65,12 +77,13 @@ bash scripts/download_models.sh --preset lite --dest "<MODEL_ROOT>"
 | 8 | `ltx-2.5-q8` | 영상 생성 LTX 2.5 q8 | 74.72 GB | `dgrauet/ltx-2.5-mlx-q8` *(base: `Lightricks/LTX-2.5`)* | `<MODEL_ROOT>/models/` |
 | 9 | `LTX-2.3-10Eros-MLX-q8` | 영상 생성 LTX 2.3 10Eros q8 | 66.90 GB | `TenStrip/LTX2.3-10Eros` *(MLX int8 변환본)* | `<MODEL_ROOT>/models/` |
 | 10 | `qwen-2.1-turbo-q8` | Qwen-Image-2.1-Turbo q8 | 17.79 GB | `Qwen/Qwen-Image-2.1-Turbo` *(mflux q8 변환본)* | `<MODEL_ROOT>/models/` |
-| 11 | `qwen-omni-q8` | Qwen-Image-2.1 Omni q8 | 17.79 GB | *(공개 배포 없음 — 로컬 mflux 변환본)* | `<MODEL_ROOT>/models/` |
+| 11 | `qwen-omni-q8` | Qwen-Image-2.1 Omni q8 | 17.79 GB | `chatrlabs/Qwen-Image-2.1-Uncensored-Omni` *(원본 — 완성 q8 팩 없음 · 로컬 조립)* | `<MODEL_ROOT>/models/` |
 | 12 | `text-encoders` | LTX 텍스트 인코더 번들 (`gemma-3-12b-it-4bit`) | 8.07 GB | `mlx-community/gemma-3-12b-it-4bit` | `<MODEL_ROOT>/models/` |
 
 - `text-encoders` 는 폴더 안에 `gemma-3-12b-it-4bit/` 하위 폴더가 있는 구조입니다:
   `<MODEL_ROOT>/models/text-encoders/gemma-3-12b-it-4bit/model-00001-of-00002.safetensors`
 - `ltx-2.5-q8` · `LTX-2.3-10Eros-MLX-q8` 는 파일이 커서 다운로드·복사 중 잘림이 생기기 쉽습니다. 받은 뒤 `check_models.py` 로 용량을 꼭 확인하세요.
+- `qwen-omni-q8` — 완성된 `q8` 팩의 직접 다운로드 링크는 없습니다. **로컬 조립·변환 요약**: Hugging Face `chatrlabs/Qwen-Image-2.1-Uncensored-Omni` 병합본 BF16 transformer 를 받은 뒤, `qwen-2.1-turbo-q8`(터보 q8)의 text encoder / VAE 와 조립해 로컬에서 `q8` 팩으로 구성합니다.
 
 ---
 
@@ -102,7 +115,9 @@ bash scripts/download_models.sh --preset lite --dest "<MODEL_ROOT>"
 - `Swift-Qwen4-35B-A3B-Heretic-Multilingual-Fix-MLX-Splash-4bit` — "Heretic" 변형은 공개 저장소의 파일 구성과 다를 수 있습니다.
 - `Muse-Glimmer-1.5-30B-DFlash2-MLX-4bit` — 공개된 DFlash2 변환본은 8bit 이름으로 올라와 있을 수 있습니다.
 - `LTX-2.3-10Eros-MLX-q8` — 10Eros 원본 + LTX 2.3 MLX int8 변환 구성입니다.
-- `loras`, `qwen-omni-q8` — 공개 배포가 없는 로컬 변환본입니다. 정식 허가된 출처에서 별도로 확보하세요.
+- `loras` — 통합된 공개 배포는 없습니다. 위 3장의 **5개 구성(약 2.0 GB)** 을 각 출처(Civitai 2 · Hugging Face 3)에서 받아 `loras` 폴더에 모읍니다. Civitai 2종은 직접 다운로드가 제한되면 HF 미러를 활용하세요.
+- `qwen-omni-q8` — 완성된 q8 팩은 공개 배포가 없습니다. `chatrlabs/Qwen-Image-2.1-Uncensored-Omni` 의 병합본 BF16 transformer + `qwen-2.1-turbo-q8` 의 text encoder / VAE 로 로컬에서 q8 팩을 조립합니다(4장 참고).
+- 모든 모델은 각 출처의 라이선스와 사용 정책을 확인한 뒤 정식 허가된 출처에서 확보하세요.
 
 ---
 
