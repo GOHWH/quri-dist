@@ -194,7 +194,7 @@
   - 비대화형(`--dry-run` · non-tty · `--non-interactive`/`--yes`): 멈추지 않고 실행 가능한 한 줄(`bash scripts/download_models.sh --preset <preset> --dest "<경로>"`)만 안내.
 - 검증: `install.sh` 대화형(pty) — 누락 시 다운로드 프롬프트 표시 · 건너뛰기/목록/미리보기/미설치 안내/가짜 `hf` 로 실제 다운로드 후 재검사 동작 확인, 비대화형 `--dry-run` 안내 줄 출력 확인.
 - `MODELS_GUIDE.md` · `download_models.sh`: `qwen-omni-q8` 은 `MANUAL` 유지 + 로컬 조립 절차 요약(원본 HF `chatrlabs/Qwen-Image-2.1-Uncensored-Omni` BF16 transformer + `qwen-2.1-turbo-q8` text encoder/VAE → 로컬 q8), `loras` 는 5개 구성(Civitai 2 · HF 3) 표와 약 2.0GB 안내(기존 1.78GB 는 병기). `check_models.py` 기준값(최소 파일 수·용량)은 그대로.
-- 파일 수 52개, 압축(`quri-dist-20261225.tar.gz`) 크기·SHA-256 은 아래 최신값(Release `v2026.12.25` 첨부와 동일).
+- 파일 수 52개, 압축(`quri-dist-20261225.tar.gz`) 254,884 B, SHA-256 `b6c219ed1d29962194f2ec2840baa4605aec43e98667a861fa7f945d63299ca2` (tar 소유자 `root/wheel` · Release `v2026.12.25` 첨부와 동일).
 
 ---
 
@@ -207,4 +207,4 @@
 | `koharu_translate` 도구 | v1.0.0 → v1.0.1 → v1.0.2 → **v1.0.3** |
 | `personal_search` 도구 | v1.0.0 → **v1.1.0** |
 | 메모리 가드 | 3계층(pinned_rules Tier1 + 스냅샷 Tier2 + 해시 가드) |
-| 배포팩(`quri-dist`) | 초판 → `설치시작.command` → 14/14 완전체 → v1.5.3 → v3.1.2/3.1.3 → 6판 → 7판(2026-12-25) → **7판 개편(2단계 설정: 기본 코어 10 + 선택 확장 6)** |
+| 배포팩(`quri-dist`) | 초판 → `설치시작.command` → 14/14 완전체 → v1.5.3 → v3.1.2/3.1.3 → 6판 → 7판(2026-12-25) → **7판 개편(2단계 설정: 기본 코어 10 + 선택 확장 6)** → 모델 다운로드 보조 메뉴·install.sh 연동 |
