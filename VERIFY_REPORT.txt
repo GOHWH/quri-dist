@@ -7,7 +7,7 @@
        · 메모리 3계층 템플릿 (pinned_rules.yaml 444 · .tier1_golden · sha256 자동 생성 + consolidate_memory.py)
        · system_prompt 규칙 추가 (만화 번역 · 개인 파일 검색 · 무거운 로컬 앱 래퍼 · 메신저 대리 발화)
        · oMLX 0.8.9 안내 · 모델 숨김({{AI_NAME}} v3 1개만 표시) · ui.collapseIntermediateSteps=true
- 검증일: 2026-12-25 (KST) · 검증 환경: 맥미니 GOMAC(macOS 27.3 · Apple M6 · 32GB) · 로컬 소스는 변경하지 않음
+ 검증일: 2026-12-25 (KST) · 검증 환경: 맥미니 Apple Silicon Mac(macOS 27.3 · Apple M6 · 32GB) · 로컬 소스는 변경하지 않음
 
 ────────────────────────────────────────────────────────────────
 [1] 셸 문법 검사 (bash -n) & 실행 권한                      PASS 11/11
@@ -29,7 +29,7 @@
       · 검증: v1.6.2 필터 스위트 586/586 PASS · v1.4.1 회귀 스위트 54/55 PASS (FAIL 1건은 버전 라벨 '1.4.1+' 표기 검사뿐)
       · owui_seed.json functions.cua_image_window meta/manifest version 1.6.2 · 설명 최신화
   - koharu_translate: 라이브 v1.0.3(27,032자 / md5 2aa146f43616a9cddcc8a884803f7625) →
-    배포 템플릿(27,022자 / 29,165B / md5 ed25762efe8e22e8dd41b9e5d7e2eac4) · GOMAC/개인경로/8000→{{OMLX_PORT}} 정화
+    배포 템플릿(27,022자 / 29,165B / md5 ed25762efe8e22e8dd41b9e5d7e2eac4) · Apple Silicon Mac/개인경로/8000→{{OMLX_PORT}} 정화
       · koharu_job.py 39,393자 / md5 40fbf178f0c409bad942af9f0cda9cad (OMLX {{OMLX_PORT}} · HOLO2 {{HOLO2_PORT}} · 캐시 {{AI_SSD_DIR}}/koharu-cache/store)
       · koharu_mcp.py 8,284자 / md5 744563bc799e0d895c7dd2de7fe5862a · koharu_config.toml 1,240자 / md5 f600ae3aef2562e5c14e5f3021f17b13
       · koharu_no_text_cache.json 30B (빈 스키마 {"version":1,"entries":{}} · 개인 캐시 제외)
