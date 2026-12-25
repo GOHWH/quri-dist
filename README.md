@@ -1,71 +1,80 @@
-# Quri 배포용 올인원팩 (`quri-dist-20261225`) — 도구 16/16 완전체판 (2단계 설정: 기본 코어 10 + 선택 확장 6)
+# Quri (Open WebUI + oMLX) 배포 설치팩
 
-맥미니(Apple Silicon)에서 **로컬 LLM 'Quri(큐리)' 스택**을 새로 설치할 수 있게 묶은 **배포용 설치팩**입니다.
-**모델 파일(.safetensors 등)은 들어 있지 않습니다.** 각자 Hugging Face 등에서 받아 폴더 경로만 알려주면, 마법사가 확인·심링크·등록까지 처리합니다.
-개인정보·계정·실제 비밀값은 **0건**이며, Open WebUI도 개인 DB를 복제하지 않고 **깨끗한 시드**에서 새로 등록합니다.
+Apple Silicon Mac(32GB)에서 로컬 AI 비서 **Quri(큐리)** 스택을 새로 설치하는 배포팩입니다.
+모델 파일(.safetensors 등)은 들어 있지 않고(Hugging Face 등에서 받아 폴더 경로만 알려주면 마법사가 확인·심링크·등록까지 처리), 개인정보·계정·실제 비밀값은 **0건**이며 Open WebUI도 개인 DB를 복제하지 않고 **깨끗한 시드**에서 새로 등록합니다.
 
-- **설치 설정은 2단계**: ① **1단계 · 기본 코어 10개** — 설치하면 전부 ON (맥 내장 SSD 256GB에서도 가능) · ② **2단계 · 선택 확장 6개** — 도구별 설명·저장 공간 힌트를 보고 체크리스트로 개별 선택 (기본 모두 OFF · `--extras`). 옛 권한 3단계(`1=6개 / 2=14개 / 3=16개`) 프리셋은 없앴습니다.
-- **모델 고정 설명 줄**: 모델 드롭다운의 **`{{AI_NAME}} v3`** 이름 아래에 **`Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B`** 가 고정으로 표시됩니다.
-- **로컬 AI 상태창**: `mac_status` 도구가 `http://127.0.0.1:8003/api/status`(기본 `STATUS_PORT=8003`)를 읽습니다. 상태 페이지 서버는 이 팩에 따로 포함되지 않으며, 띄우는 방법·폰(Tailscale) 접근은 [5장](#맥미니-로컬-ai-상태창모니터-확인띄우기)에 정리했습니다.
-- 버전: 7판 — **도구 16/16 완전체** (`내장 14 + 로컬 서버 2`, 외부 PC 원격 제어 도구 제외) · **`cua_image_window` v1.6.2 · `koharu_translate` v1.0.3 · `personal_search` · 메모리 3계층 가드 · `smart_router_v3` v3.1.3** · **oMLX 0.8.9 안내** · 모델 숨김(`{{AI_NAME}} v3` 1개만 표시) 반영
-- 7판 추가(2026-12-25): `cua_image_window` **v1.6.2**(2단계 턴 서킷 브레이커 `[TURN-BRAKE]` Soft→Hard · `~/.open-webui/uploads` 전체 나열 차단 `SCOPE_VIOLATION` · 도구 출력 3,000자 초과 Head/Tail 다이제스트 · provider_batch 언랩·UI 트리 슬림) · **`koharu_translate` v1.0.3**(Koharu 0.128.0 만화 번역 래퍼: oMLX 전체 언로드 → detect·OCR·inpaint → Glimmer 번역 → PNG → 재로드 · 0블록 해시 캐시 `no_text_cache.json`) + `koharu_job.py`·`koharu_mcp.py`·`koharu_config.toml`(→ `~/.koharu/config.toml`) · **`personal_search`**(`search_personal_files` 개인 파일·메모 통합 검색 v1.1.0 · 차단 경로 제외 · 루트별 TCC 타임아웃) · **메모리 3계층**: `memory/pinned_rules.yaml`(Tier1 불변 규칙 템플릿 444 · sha256 · `.tier1_golden` 자동 생성) + `memory-consolidation/consolidate_memory.py`(Tier2 스냅샷·Tier1 해시 가드) · 시스템 프롬프트 규칙 추가(만화 번역·개인 파일 검색·무거운 로컬 앱 래퍼·메신저 대리 발화 `[{{AI_NAME}}]` 접두) · oMLX **0.8.9**
-- 버전: 6판 — **도구 14/14 완전체** (`내장 12 + 로컬 서버 2`, 외부 PC 원격 제어 도구 제외) · **`cua_image_window` v1.5.6 · `smart_router_v3` v3.1.3** · **모델 숨김(드롭다운에 `{{AI_NAME}} v3` 1개만 표시)** · **이미지 언로드 수정 · `ui.collapseIntermediateSteps=true`** 반영
-- 대상: macOS (Apple Silicon · arm64)
-- 구성: Open WebUI 파이프/필터 3 + **내장 Python 도구 14개** + **로컬 MCP 서버 2개** + 영상/업스케일 스크립트 + 모델 행 15개(표시 1 + 숨김 14) + 설치 마법사 + 검증·스캔 게이트
-- v1.5.6 · v3.1.3 반영: `cua_image_window` Filter v1.5.6(메신저 `pbcopy`→⌘V 규칙에 **`modifiers:["cmd"]` 복수형 배열 명시**(단수 `modifier`는 무시되어 한글 'ㅍ'만 찍힘) · 이미지 `osascript … «class PNGf»` 클립보드→⌘V 줄 추가 · 권한 없는 `System Events keystroke` 대안 문구 제거 · 기존 루프/CRD/SSH 가드 유지) · `image_edit`·`image_gen_qwen` **oMLX 언로드 버그 수정**(`/api/status.loaded_models` 기준으로 실제 로드 모델 전체 언로드 · `models_loading` 0 재조회 확인 · 실패 시 fail-closed로 mflux 미시작) · `smart_router_v3` Pipe v3.1.3(`_run_task` 진입부 `~/images/.image-edit.lock` non-blocking flock 가드 · 로드된 모델이 없으면 스킵) · LTX 2종이 공통 헬퍼 `~/images/unload_omlx_all.sh`(755)를 호출(실패 시 LTX 중단) · Open WebUI 사용자 설정 `ui.collapseIntermediateSteps=true`(중간 단계 접기) 시드 추가
-- v1.5.4 · v3.1.2 반영: `cua_image_window` Filter v1.5.4(대형 cua-driver 도구 스키마 설명 압축 `_compress_heavy_tool_schemas` · 인용구 마스킹 · 4상태 의도 판별 `[READ-ONLY-GUARD]`/`[NO-SEND-GUARD]` · UI 트리 슬라이딩 윈도우/경량화 · `WINDOW_STATE_BOUNDARY_SENTENCE` · `SSH_PREFLIGHT_NO_BYPASS_RULE`) · 압축된 시스템 프롬프트 · `smart_router_v3` Pipe v3.1.2(compaction 요약 QURI 고정 · Holo2 선제 `/unload` timeout 2.0s · `[USER-INTENT-LOCK]` 점수 제외) · `chat.tool_search.always_loaded` 12개(3단계: 읽기 GUI `tool_list_windows_post`·`tool_get_window_state_post` + `tool_read_file_post`·`tool_list_directory_post` + `find_ui_coord` 포함, 쓰기 GUI 11개는 `deferred` 유지 · 1단계 5개 · 2단계 7개) · `chat.tool_search.defer_threshold` 350 · `tools.output_max_chars` 12000 · `chat.context_compaction` 26000 tokens / 20% · `ask_glimmer`·`find_ui_coord` 압축 스키마
+| 한눈에 보기 | |
+|---|---|
+| 대상 | macOS (Apple Silicon · arm64 · 32GB 이상) |
+| 표시 모델 | `{{AI_NAME}} v3` — 고정 설명 줄 `Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B` |
+| 도구 구성 | 1단계 기본 코어 10개(설치 시 ON) + 2단계 선택 확장 6개(체크리스트, 기본 OFF) = 16개 |
+| 최신 버전 | `v2026.12.25` (7판 개편 · oMLX 0.8.9 안내) · [CHANGELOG.md](CHANGELOG.md) |
+| 모델 다운로드 | 미포함 — [MODELS_GUIDE.md](MODELS_GUIDE.md) · `설치시작.command` 5번 메뉴 보조 |
+| 보안 | 개인정보·계정·키 0건 (`secret_and_privacy_scan.sh`) |
 
----
+## 📥 다운로드
 
-## 📥 다운로드 — 설치 파일 바로 받기
-
-**[⬇️ quri-dist-20261225.tar.gz 내려받기](../../releases/download/v2026.12.25/quri-dist-20261225.tar.gz)** · [릴리즈 페이지 (v2026.12.25)](../../releases/tag/v2026.12.25)
+**[⬇️ quri-dist-20261225.tar.gz 내려받기](../../releases/download/v2026.12.25/quri-dist-20261225.tar.gz)** · [릴리즈 노트 (v2026.12.25)](../../releases/tag/v2026.12.25)
 
 1. 위 링크를 눌러 **`quri-dist-20261225.tar.gz`** 를 받습니다 (또는 오른쪽 **Releases → Assets**).
 2. 받은 파일의 압축을 풉니다.
 3. 폴더 안의 **`설치시작.command`** 를 실행합니다 (더블클릭 · 터미널/권한 경고가 뜨면 **우클릭 → 열기**).
 
----
-
 ## 실기 데모 스크린샷 (Apple Silicon Mac 32GB)
 
-제작자 환경(**Apple Silicon Mac 32GB**)에서 실제로 돌아가는 **Quri (Open WebUI + oMLX)** 화면을 캡처한 5장입니다. 대화는 모두 데모용으로 새로 만든 것이고, 사적 채팅 목록(사이드바 접기)·계정·이름·호스트명과 상태창의 최근 이미지·동영상 목록은 화면에 나오지 않도록 정리했습니다. 동영상 데모는 저장소에 넣지 않았고, 화면의 시간·메모리 수치는 캡처 시점의 실측 참고치입니다.
+제작자 환경(**Apple Silicon Mac 32GB**)에서 실제로 돌아가는 **Quri (Open WebUI + oMLX)** 화면 5장입니다. 대화는 모두 데모용으로 새로 만든 것이고, 사적 채팅 목록(사이드바 접기)·계정·이름·호스트명과 상태창의 최근 이미지·동영상 목록은 화면에 나오지 않도록 정리했습니다. 동영상 데모는 저장소에 넣지 않았고, 화면의 시간·메모리 수치는 캡처 시점의 실측 참고치입니다.
 
-**1. 상태창 + Qwen4 한국어 일반 대화 (`8초`)**
+**1. 상태창 + Qwen4 한국어 일반 대화 (`8초`)** — 왼쪽 Open WebUI에서 기본 모델 `Qwen4`가 데모 질문에 한국어로 답했고(화면 표시 `8초 동안 작업함`), 오른쪽은 맥미니 로컬 AI 상태창(디스크·메모리·oMLX 로드 모델)입니다.
 
 ![상태창 + Qwen4 한국어 일반 대화](docs/demo/quri-demo-1-status-chat.png)
 
-왼쪽 Open WebUI에서 기본 모델 `Qwen4`가 데모 질문에 한국어로 답했고(화면 표시 `8초 동안 작업함`), 오른쪽은 맥미니 로컬 AI 상태창(디스크·메모리·oMLX 로드 모델)입니다.
-
-**2. 코딩 질문 → Glimmer 자동 스왑 (`25.4초`, sticky 180초)**
+**2. 코딩 질문 → Glimmer 자동 스왑 (`25.4초`, sticky 180초)** — 스마트 라우터가 코딩 질문을 감지해 `Muse Glimmer 1.5 30B`로 자동 전환(화면 표시 `Glimmer 응답 완료 (sticky 180초)`)해 파이썬 코드와 시간·공간 복잡도를 작성했습니다. 라우터 로그 실측 `25.4초`(모델 로드 포함)이고, 오른쪽 상태창에 oMLX 로드 모델(`17.05GB`)이 보입니다.
 
 ![코딩 질문 → Glimmer 자동 스왑](docs/demo/quri-demo-2-coding-swap.png)
 
-코딩 질문을 스마트 라우터가 감지해 `Muse Glimmer 1.5 30B`로 자동 전환(화면 표시 `Glimmer 응답 완료 (sticky 180초)`)해 파이썬 코드와 시간·공간 복잡도를 작성했습니다. 라우터 로그 실측 `25.4초`(모델 로드 포함)이고, 오른쪽 상태창에 oMLX 로드 모델(`17.05GB`)이 보입니다.
-
-**3. `get_mac_status` 실제 도구 호출 (`5초`)**
+**3. `get_mac_status` 실제 도구 호출 (`5초`)** — "맥미니 메모리 사용량·디스크 여유 공간·oMLX 로드 모델 확인" 질문에 내장 도구 `mac_status`(`get_mac_status`)가 실제로 호출되어 디스크·메모리·스왑·oMLX 상태·패닉 기록·활성 도구 14개를 읽고 3줄로 요약했습니다(화면 표시 `5초 동안 작업함`).
 
 ![get_mac_status 실제 도구 호출](docs/demo/quri-demo-3-tool-call.png)
 
-"맥미니 메모리 사용량·디스크 여유 공간·oMLX 로드 모델 확인" 질문에 내장 도구 `mac_status`(`get_mac_status`)가 실제로 호출되어 디스크·메모리·스왑·oMLX 상태·패닉 기록·활성 도구 14개를 읽고 3줄로 요약했습니다(화면 표시 `5초 동안 작업함`).
-
-**4. `Z-Image-Turbo` 이미지 생성 (`52초`, `1200×720`)**
+**4. `Z-Image-Turbo` 이미지 생성 (`52초`, `1200×720`)** — 해질녘 책상 위 실버 미니 PC와 스탠드 조명을 데모 프롬프트로 로컬 이미지 모델이 새로 생성한 SFW 이미지입니다(화면 표시 `52초 동안 작업함`).
 
 ![Z-Image-Turbo 이미지 생성](docs/demo/quri-demo-4-image-gen.png)
 
-해질녘 책상 위 실버 미니 PC와 스탠드 조명을 데모 프롬프트로 로컬 이미지 모델이 새로 생성한 SFW 이미지입니다(화면 표시 `52초 동안 작업함`).
-
-**5. GUI 조작 — 실제 macOS 계산기로 `12×3=36`**
+**5. GUI 조작 — 실제 macOS 계산기로 `12×3=36`** — `cua-driver` 도구로 실제 macOS 계산기 창을 클릭·입력한 데모입니다. **정직하게 적으면** — 1턴에서는 도구 호출 한도·루프 가드에 걸려 `12`까지 입력한 뒤 미완료로 솔직하게 보고했고, 이어진 2턴에서 `× 3 =`을 클릭해 `36`을 완성했습니다(이 화면은 2턴 부분을 잘라낸 것). 도구 로그는 `tool_list_windows_post, tool_get_window_state_post, tool_click_post`, 화면 표시 `23초 동안 작업함`입니다.
 
 ![GUI 조작: 실제 macOS 계산기 12×3=36](docs/demo/quri-demo-5-gui-control.png)
 
-`cua-driver` 도구로 실제 macOS 계산기 창을 클릭·입력한 데모입니다. **정직하게 적으면** — 1턴에서는 도구 호출 한도·루프 가드에 걸려 `12`까지 입력한 뒤 미완료로 솔직하게 보고했고, 이어진 2턴에서 `× 3 =`을 클릭해 `36`을 완성했습니다(이 화면은 2턴 부분을 잘라낸 것). 도구 로그는 `tool_list_windows_post, tool_get_window_state_post, tool_click_post`, 화면 표시 `23초 동안 작업함`입니다.
+## 빠른 설치 (4단계)
 
----
+> **가장 쉬운 방법 (macOS 더블클릭):** Finder에서 이 폴더의 **`설치시작.command`** 를 더블클릭하면 한국어 메뉴가 열립니다.
+> `1` 미리 점검만(추천) · `2` 실제 설치 진행 · `3` 모델 폴더만 점검 · `4` 도구 16개 구성·2단계 설정 안내 · `5` 모델 다운로드 보조(목록 / 미리보기 / 받기 / qwen-omni-q8 자동 조립) · `0` 종료.
+> 처음 열 때 macOS 보안 경고가 뜨면 **`설치시작.command` 우클릭 → 열기** 를 한 번만 해 주세요.
 
-## 0. 도구 16개 한눈에 — 2단계 설정
+1. **모델 받기** — [`MODELS_GUIDE.md`](MODELS_GUIDE.md) 의 프리셋(`lite` / `standard` / `full`)을 보고 모델을 내려받습니다. `scripts/download_models.sh` 는 선택형 보조입니다(`설치시작.command` 5번 메뉴, 모델이 누락된 채 `install.sh --apply` 대화형을 진행하면 그 자리에서 실행 여부를 묻습니다). 자동 처리 3가지: ① `qwen-2.1-turbo-q8` 은 HF 원본 raw 대신 `mflux-save`(mflux==0.24.0)로 q8 저장본을 직접 생성 ② `qwen-omni-q8` 은 `scripts/assemble_qwen_omni.sh` 가 자동 조립(`설치시작.command` → `5` → `4` 미리보기/실행) ③ 공개 HF LoRA 3종은 파일 1개씩만 revision 고정·SHA-256 검증으로 받아 2종은 이름을 바꿔 저장합니다. Civitai LoRA 2종만 `[수동]`입니다.
+2. **마법사 실행** — 팩 폴더에서 먼저 안전한 모의 실행으로 확인한 뒤 실제 반영합니다.
+   ```bash
+   cd quri-dist-20261225
+   bash scripts/install.sh --dry-run      # ① 변경 없이 계획·모델 검증만 확인
+   bash scripts/install.sh --apply        # ② 실제 반영 (대화형 질문)
+   ```
+3. **2단계 도구 선택 · 이름 · 모델 폴더 지정** — 마법사가 먼저 **1단계 기본 코어 10개(전부 ON)** 를 보여주고, 이어서 **2단계 선택 확장 6개 체크리스트**(번호·설명·저장 공간 힌트)를 보여줍니다. 기본은 모두 OFF 입니다. 설치할 번호를 콤마로 입력하거나(`1,4`) `all` · Enter(건너뛰기)로 답하면 템플릿이 치환되어 `~/owui_shared`, `~/qwen-workspace`, `~/upscalers`, `~/.quri`, `~/.quri/servers` 에 배포되고, 모델은 `~/models/<모델명>` 심링크로 연결됩니다.
+4. **끝 · 검증** — Open WebUI / oMLX / Holo2 워커 / mcpo(기본 코어의 로컬 MCP 서버 2개)를 실행한 뒤 `bash scripts/verify.sh` 를 돌립니다. `PASS` 만 나오면 완료입니다. 마지막 결과에 **`내장 14 / 로컬 서버 2 / 함수 3`** 카운트 검증과 `기본 코어 10 + 선택 확장 N/6` 요약이 표시됩니다.
 
-### 1단계 · 기본 코어 10개 — 설치 시 전부 ON (맥 내장 SSD 256GB에서도 가능)
+> **Open WebUI 첫 실행 팁**: `register_owui.py` 는 관리자 계정을 직접 만들지 않습니다. Open WebUI를 한 번 실행해 관리자 계정을 만든 뒤 `install.sh --apply` (또는 `register_owui.py --apply`)를 실행하세요.
+
+비대화형(자동화) 예:
+
+```bash
+bash scripts/install.sh --dry-run --non-interactive --config configs/install-config.sample.env
+bash scripts/install.sh --apply --non-interactive --config my-config.env
+bash scripts/install.sh --apply --non-interactive --extras 1,4   # 2단계 선택: 번호(1,4) · ID(image_gen,video_gen) · all · none(기본)
+```
+
+## 도구 16개 구성
+
+### 1단계 · 기본 코어 10개 (항상 ON)
+
+설치하면 전부 켜집니다 (맥 내장 SSD 256GB에서도 가능).
 
 | # | 구분 | 도구 ID | 파일 / 엔드포인트 | 기능 |
 |---:|---|---|---|---|
@@ -80,7 +89,9 @@
 | 9 | 눈과 손·검색 | `server:cua-driver` | `http://127.0.0.1:<MCPO_PORT>/cua-driver` | 맥 화면·창 읽기, 클릭·입력 (`CuaDriver.app` · `cua-driver mcp`) |
 | 10 | 눈과 손·검색 | `server:qwen-local-tools` | `http://127.0.0.1:<MCPO_PORT>/qwen-local-tools` | 제한된 파일 도구(작업 폴더) + 허용 명령/셸 (`qwen_local_tools.py` stdio MCP) |
 
-### 2단계 · 선택 확장 6개 — 체크리스트, 기본 OFF (필요한 것만 개별 선택)
+### 2단계 · 선택 확장 6개 (기본 OFF)
+
+체크리스트로 필요한 것만 개별 선택합니다 (`--extras`).
 
 | 번호 | 도구 ID | 파일 | 기능 | 필요 환경 (저장 공간 힌트) |
 |---:|---|---|---|---|
@@ -91,47 +102,12 @@
 | 5 | `koharu_translate` | `koharu_translate.py` | Koharu 0.128.0 만화 번역 | 별도 앱 + 캐시 필요 (`/Applications/Koharu.app` 0.128.0 · 비전 모델 캐시 약 977MB) |
 | 6 | `python_exec` | `python_exec.py` | 로컬 파이썬 코드 실행(`run_python`) | 추가 모델 없음 |
 
-- 두 로컬 MCP 서버(`server:cua-driver`, `server:qwen-local-tools`)는 **1단계 기본 코어**라서 설치 시 바로 켜집니다(`enable=true`).
-- 두 서버는 **mcpo 한 포트(기본 `8001`)** 로 묶여 있고, 인증은 `~/.quri/secrets.env`(chmod 600)의 **`MCPO_API_KEY`**(`CUA_DRIVER_API_KEY`에도 같은 값) bearer 키입니다.
+- 두 로컬 MCP 서버(`server:cua-driver`, `server:qwen-local-tools`)는 **1단계 기본 코어**라서 설치 시 바로 켜지고(`enable=true`), **mcpo 한 포트(기본 `8001`)** 로 묶여 `~/.quri/secrets.env`(chmod 600)의 **`MCPO_API_KEY`**(`CUA_DRIVER_API_KEY`에도 같은 값) bearer 키로 인증합니다.
 - **외부 PC(윈도우) 원격 제어 도구는 이 팩에 0건(제외)** 입니다.
-- 선택 확장 6개는 등록은 되지만 선택하지 않은 것은 `is_active=0` 으로 꺼져 있고, 모델 `toolIds`·`always_loaded` 에도 들어가지 않습니다. 나중에 `--extras` 로 다시 등록하면 켜거나 끌 수 있습니다.
 
----
+## 상세 안내 (펼쳐 보기)
 
-## 1. 한눈에 보는 설치 순서 (4단계)
-
-> **가장 쉬운 방법 (macOS 더블클릭):** Finder에서 이 폴더의 **`설치시작.command`** 를 더블클릭하면 한국어 메뉴가 열립니다.
-> `1` 미리 점검만(추천) · `2` 실제 설치 진행 · `3` 모델 폴더만 점검 · `4` 도구 16개 구성·2단계 설정 안내 · `5` 모델 다운로드 보조(목록 / 미리보기 / 받기 / qwen-omni-q8 자동 조립) · `0` 종료.
-> **처음 열 때 macOS 보안 경고가 뜨면 `설치시작.command` 우클릭 → 열기** 를 한 번만 해 주세요.
-
-1. **모델 받기** — `MODELS_GUIDE.md` 의 프리셋(`lite` / `standard` / `full`)을 보고 모델을 내려받습니다. (`scripts/download_models.sh` 는 선택형 보조 — `설치시작.command` 5번 메뉴, 또는 모델이 누락된 채 `install.sh --apply` 대화형이 진행되면 그 자리에서 실행 여부를 묻습니다.)
-   - **자동 처리**: ① `qwen-2.1-turbo-q8` 은 HF 원본 raw 대신 `mflux-save`(mflux==0.24.0)로 q8 저장본을 직접 생성, ② `qwen-omni-q8` 은 `scripts/assemble_qwen_omni.sh` 가 자동 조립(`설치시작.command` → `5` → `4` 에서 미리보기/실행), ③ 공개 HF LoRA 3종은 파일 1개씩만 revision 고정·SHA-256 검증으로 받아 2종은 이름을 바꿔 저장합니다. Civitai LoRA 2종만 `[수동]`입니다.
-2. **마법사 실행** — 팩 폴더에서 먼저 안전한 모의 실행으로 확인한 뒤 실제 반영합니다.
-   ```bash
-   cd quri-dist-20261225
-   bash scripts/install.sh --dry-run      # ① 변경 없이 계획·모델 검증만 확인
-   bash scripts/install.sh --apply        # ② 실제 반영 (대화형 질문)
-   ```
-3. **2단계 도구 설정 · 이름 · 모델 폴더 지정** — 마법사가 먼저 **1단계 기본 코어 10개(전부 ON)** 를 보여주고, 이어서 **2단계 선택 확장 6개 체크리스트**(번호·설명·저장 공간 힌트)를 보여줍니다. 기본은 모두 OFF 입니다. 설치할 번호를 콤마로 입력하거나(`1,4`) `all` · Enter(건너뛰기)로 답하면 템플릿이 치환되어 `~/owui_shared`, `~/qwen-workspace`, `~/upscalers`, `~/.quri`, `~/.quri/servers` 에 배포되고, 모델은 `~/models/<모델명>` 심링크로 연결됩니다.
-4. **끝 · 검증** — Open WebUI / oMLX / Holo2 워커 / mcpo(기본 코어의 로컬 MCP 서버 2개)를 실행한 뒤:
-   ```bash
-   bash scripts/verify.sh
-   ```
-   `PASS` 만 나오면 완료입니다. 마지막 결과에 **`내장 14 / 로컬 서버 2 / 함수 3`** 카운트 검증과 `기본 코어 10 + 선택 확장 N/6` 요약이 표시됩니다.
-
-> 비대화형(자동화) 예:
-> ```bash
-> bash scripts/install.sh --dry-run --non-interactive --config configs/install-config.sample.env
-> bash scripts/install.sh --apply --non-interactive --config my-config.env
-> bash scripts/install.sh --apply --non-interactive --extras image_gen,video_gen   # 2단계 일부 선택
-> bash scripts/install.sh --apply --non-interactive --extras 1,4                 # 체크리스트 번호로도 지정
-> bash scripts/install.sh --apply --non-interactive --extras all                 # 선택 확장 6개 전부
-> bash scripts/install.sh --apply --non-interactive --extras none                # 기본 코어 10개만 (기본값)
-> ```
-
----
-
-## 2. 최소 / 권장 사양
+<details><summary><b>최소 / 권장 사양 및 프리셋 (lite / standard / full)</b></summary>
 
 | 구분 | 최소 | 권장 |
 |---|---|---|
@@ -147,9 +123,11 @@
 - `standard` 는 이미지 생성 모델을 더합니다(약 68.2GB).
 - `full` 은 영상 생성·Qwen 이미지 모델까지 포함합니다(약 253.5GB). 외장 SSD를 권장합니다.
 
----
+</details>
 
-## 3. 팩 구성
+<details><summary><b>팩 폴더 구성</b></summary>
+
+구성: Open WebUI 파이프/필터 3 + **내장 Python 도구 14개** + **로컬 MCP 서버 2개** + 영상/업스케일 스크립트 + 모델 행 15개(표시 1 + 숨김 14) + 설치 마법사 + 검증·스캔 게이트
 
 ```
 quri-dist-20261225/
@@ -201,28 +179,34 @@ quri-dist-20261225/
     └── owui_seed.json            ← 클린 Open WebUI 시드 (함수 3 · 도구 14 · 로컬 서버 2 · 모델 표시 1 + 숨김 14 · 설정 17)
 ```
 
-### 들어가지 않는 것
+**들어가지 않는 것**
 - **모델 파일** — 각자 `MODELS_GUIDE.md` 대로 받습니다(`download_models.sh` / `설치시작.command` 5번 메뉴로 `qwen-2.1-turbo-q8` mflux-save 생성 · `qwen-omni-q8` 자동 조립 · 공개 HF LoRA 3종 자동 다운로드 가능).
 - **개인 정보 · 계정 · 실제 키** — 관리자 계정, 대화 기록, 기억, 지식 문서, 프로필 사진, 개인 경로·IP·호스트명, 비밀번호/토큰/SSH 키 전부 없음.
 - **개인 DB 복제** — `register_owui.py` 는 함수 3종 · 내장 도구 14종 · 로컬 서버 연결 2종 · 모델 행 15개(표시 1 + 숨김 14) · 설정만 깨끗한 시드에서 upsert 합니다.
 - **외부 PC 원격 제어 도구** — 이 팩에는 넣지 않았습니다 (팩 전체 0건).
 
----
+</details>
 
-## 4. 마법사가 묻는 것 (6단계)
+<details><summary><b>설치 마법사 6단계 & 포트 · 비밀값</b></summary>
+
+### 마법사가 묻는 것 (6단계)
 
 1. **사용자 이름 · 호칭** — 프롬프트에 `{{USER_NAME}}`, `{{USER_ADDRESS}}` 로 들어갑니다.
 2. **AI 이름** — 기본 `큐리`. 모델 표시명과 프롬프트에 반영됩니다.
 3. **도구 구성 2단계 (기본 코어 + 선택 확장 체크리스트)** — 1단계 기본 코어 10개는 항상 켜지고, 2단계 선택 확장 6개는 설명·저장 공간 힌트를 보고 고른 것만 켜집니다(기본 모두 OFF).
+
    | 단계 | 도구 | 활성 | 내용 |
    |---|---|---|---|
    | 1 | 기본 코어 10개 | **10/16 (항상 ON)** | 대화·코딩 `ask_glimmer` · 조회·문서 `web_tools`, `info_tools`, `mac_status`, `doc_media_tools`, `image_show` · 눈과 손·검색 `find_ui_coord`, `server:cua-driver`, `server:qwen-local-tools`, `personal_search`. 맥 내장 SSD 256GB에서도 가능 |
    | 2 | 선택 확장 6개 | **선택한 것만 ON (기본 0/6)** | 체크리스트 번호 1~6: `image_gen`, `image_edit`, `image_gen_qwen`, `video_gen`, `koharu_translate`, `python_exec`. 기본 OFF, 번호를 콤마로 입력(`1,4`) · `all` · Enter(건너뛰기). 선택 결과는 활성 도구 수(10~16/16)·모델 `toolIds`·`always_loaded` 에 바로 반영 |
+
+   - 선택하지 않은 선택 확장은 등록만 되고 `is_active=0` 으로 꺼져 있으며, 모델 `toolIds`·`always_loaded` 에도 들어가지 않습니다. 나중에 `--extras` 로 다시 등록하면 켜거나 끌 수 있습니다.
    - 권한 문구는 선택과 관계없이 동일한 기준(되돌리기 어려운 작업은 먼저 확인 · 자격증명 금지 · 권한 자기 확대 금지)이며, 시스템 프롬프트의 활성/비활성 도구 목록만 선택에 맞게 렌더링됩니다.
    - 비대화형: `--extras image_gen,video_gen` · `--extras 1,4` · `--extras all` · `--extras none`(기본)
 4. **모델 프리셋 · 모델 폴더** — 경로를 지정하면 즉시 `check_models.py` 로 탐지해 누락을 알려줍니다. 찾은 영상 모델 경로(`ltx-2.5-q8`, `LTX-2.3-10Eros-MLX-q8`, `text-encoders/gemma-3-12b-it-4bit`)는 영상 스크립트 기본값에 자동 반영됩니다.
 5. **포트 충돌 확인** — 기본 포트: Open WebUI `3000`, oMLX `8000`, Holo2 워커 `8766`, mcpo `8001`, 이미지 서버 `8444`, 상태 페이지 `8003`. 사용 중이면 대체 포트를 안내합니다(`--port-*` 로 지정).
 6. **비밀값 · 로컬 MCP 서버 연결** — 평문 내장 없이 `openssl rand -hex 32` 로 랜덤 생성해 `~/.quri/secrets.env` 에 `chmod 600` 으로 저장하고, 로컬 서버 2개 연결을 `tool_server.connections` 에 자동 등록합니다.
+
    | 키 | 용도 |
    |---|---|
    | `OMLX_API_KEY` | oMLX · Open WebUI 연결 키 |
@@ -232,72 +216,48 @@ quri-dist-20261225/
    | `MAC_MCP_TOKEN` | 선택 도구용 토큰 |
 
    로컬 MCP 서버 연결 (자동 등록 · 기본 코어라서 항상 활성):
+
    | 도구 ID | URL | 인증 | 활성 |
    |---|---|---|---|
    | `server:cua-driver` | `http://127.0.0.1:<MCPO_PORT>/cua-driver` | `Authorization: Bearer <MCPO_API_KEY>` | 기본 코어 · 항상 ON (`enable=true`) |
    | `server:qwen-local-tools` | `http://127.0.0.1:<MCPO_PORT>/qwen-local-tools` | `Authorization: Bearer <MCPO_API_KEY>` | 기본 코어 · 항상 ON (`enable=true`) |
 
 ### `--apply` 가 하는 일
+
 1. `~/.quri/secrets.env` 생성/유지 (`chmod 600`), `~/.quri/install.env` 저장
 2. `templates/` 치환 → `~/owui_shared/`(내장 도구 14 + 함수/브리지), `~/qwen-workspace/`(필터·영상 스크립트), `~/images/unload_omlx_all.sh`(755 · oMLX 언로드 헬퍼), `~/upscalers/`(업스케일 파이썬), `~/.quri/servers/`(mcpo 설정·실행 스크립트·`qwen_local_tools.py`), `~/.quri/`(프롬프트·시드) (기존 파일은 `.bak-날짜` 백업)
 3. 모델 폴더 심링크: `~/models/<모델명>` → 지정한 실제 폴더
 4. `scripts/register_owui.py --apply --extras <LIST>`: SQLite 일관 백업 → `integrity_check` → 함수 3 · 내장 도구 14 · 로컬 서버 연결 2 · 모델 표시 1(`{{AI_NAME}} v3` = `smart_router_v3`, 고정 설명 줄 `Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B`) + 숨김 14행 · 설정 upsert · 관리자 `user.settings` 의 `ui.collapseIntermediateSteps=true` 병합 (기본 코어 10개 활성 + 선택 확장 ON/OFF 반영)
 5. `scripts/verify.sh`: 렌더·포트·서비스·DB 카운트·모델 검증
 
-> **Open WebUI 첫 실행 팁**: `register_owui.py` 는 관리자 계정을 직접 만들지 않습니다. Open WebUI를 한 번 실행해 관리자 계정을 만든 뒤 `install.sh --apply` (또는 `register_owui.py --apply`)를 실행하세요.
+</details>
 
----
+<details><summary><b>설치 후 서비스 실행 & oMLX 권장 설정</b></summary>
 
-## 5. 설치 후 서비스 실행 참고
+### 서비스 실행 참고
 
 - **oMLX**: `/Applications/oMLX.app` 실행. `model_dir`(또는 `model_dirs`)이 `~/models` 를 포함하도록 설정하면 심링크된 모델을 인식합니다.
 - **Open WebUI**: `WEBUI_SECRET_KEY` 를 `~/.quri/secrets.env` 에서 불러와 실행합니다.
+
   ```bash
   set -a; . ~/.quri/secrets.env; set +a
   # 예: ~/open-webui-venv/bin/open-webui serve --host 0.0.0.0 --port 3000
   ```
+
 - **Holo2 워커**: `~/holo2-venv/bin/python ~/owui_shared/holo2_worker.py` (환경변수 `HOLO2_PORT`, `HOLO2_MODEL_PATH` 로 조정)
 - **로컬 MCP 서버 2개 (기본 코어)**: `mcpo` 와 `CuaDriver.app` 가 필요합니다.
+
   ```bash
   # 예: uv tool install mcpo   (또는 ~/mcpo-venv 에 설치)
   bash ~/.quri/servers/run-mcpo.sh      # mcpo --host 127.0.0.1 --port 8001 --strict-auth true
   ```
+
   상시 실행하려면 `~/.quri/servers/com.quri.mcpo-qwen.plist` 를 `~/Library/LaunchAgents/` 에 복사한 뒤 `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.quri.mcpo-qwen.plist` 로 올립니다. `CuaDriver.app` 의 `cua-driver` 실행 파일이 `~/.local/bin/cua-driver` 에 있어야 합니다(없으면 `~/.quri/servers/mcpo-config.json` 의 `cua-driver` command 경로를 고치세요).
 - **이미지 언로드 수정**: `image_edit`·`image_gen_qwen` 은 실행 전 `/api/status.loaded_models` 기준으로 로드된 모델을 전부 언로드하고 `models_loading=0` 을 확인한 뒤에만 mflux 를 시작합니다(실패 시 fail-closed). `smart_router_v3` v3.1.3 은 백그라운드 `__task__`(제목·태그) 생성이 `~/images/.image-edit.lock` GPU 락 점유 중이거나 로드된 모델이 없을 때 즉시 스킵합니다. 중간 단계 접기(`ui.collapseIntermediateSteps=true`)는 관리자 계정이 있는 DB 에서 `register_owui.py --apply` 가 `user.settings` 에 병합합니다.
 - **만화 번역(Koharu)**: `koharu_translate` 는 `/Applications/Koharu.app` **0.128.0** 과 Koharu 비전 모델 캐시(`koharu_job.py` 의 `AI_SSD_STORE`, 설치 시 기본 `/Volumes/AI_SSD/koharu-cache/store`)가 필요합니다. 첫 실행 때 약 977MB 비전 모델(Layout HighRes·Hayai OCR·LaMa)을 내려받고, 번역은 oMLX의 `Muse-Glimmer-1.5-30B-Uncensored-MLX-4bit`로 합니다. `~/.koharu/config.toml` 과 `~/qwen-workspace/koharu/koharu_job.py`·`koharu_mcp.py` 는 install 이 렌더·배치하며, `koharu_translate` 는 oMLX 전체 언로드 → detect·OCR·inpaint → Glimmer 번역 → PNG → Qwen4 재로드 순서로 동작합니다.
 - **개인 파일 검색**: `personal_search`(`search_personal_files`)는 `~/qwen-workspace`·`~/Documents`·`~/Desktop`·`~/Downloads` 를 파일명·내용으로 검색합니다(자격증명·토큰·`.open-webui` 등 차단 경로 제외, TCC 막힌 폴더는 루트별 타임아웃으로 건너뜀). macOS 전체 디스크 접근 권한은 사용자가 직접 허용해야 합니다.
-- **영상·업스케일**: `video_gen` 은 `~/qwen-workspace/run_ltx_25.sh`·`run_ltx_10eros.sh` 를 호출하고, 두 스크립트는 공통 헬퍼 `~/images/unload_omlx_all.sh`(755 · 실패 시 LTX 중단)와 `~/ltx-2-mlx-venv/bin/ltx-2-mlx` 와 두 스크립트는 `~/ltx-2-mlx-venv/bin/ltx-2-mlx` 와 `~/upscalers/spandrel-venv/bin/python`(업스케일러)을 사용합니다. 해당 venv와 업스케일 모델(`~/upscalers/models/2xNomosUni_span_multijpg.pth`)은 모델과 함께 별도로 준비하세요(없으면 업스케일만 실패하고 원본 영상은 유지됩니다).
-- oMLX `settings.json` / `model_settings.json` 은 oMLX 앱에서 설정합니다(이 팩에는 개인 설정을 싣지 않았습니다). **권장값(원본 라이브 기준 · oMLX 0.8.9):** `sampling.max_context_window` **49152** · Qwen4 per-model `max_context_window` **49152** · `turboquant_kv_enabled` **false**(bf16 KV) · `scheduler.max_concurrent_requests` **2** · Qwen4-35B-A3B `dflash_enabled` **true**(드래프터 `Qwen4-35B-A3B-Dflash2`) · `integrations.splash_exact_cached_states` **false**
-
-### 맥미니 로컬 AI 상태창(모니터) 확인·띄우기
-
-`mac_status`(도구 함수 `get_mac_status`)는 상태 페이지 API **`http://127.0.0.1:<STATUS_PORT>/api/status`**(기본 `STATUS_PORT=8003`)의 JSON을 읽어 디스크 여유·메모리·스왑·oMLX 로드 상태·이미지 작업·업타임·패닉 기록·꺼진 도구·비상 모드를 요약합니다. 다른 주소를 쓰려면 환경변수 `QURI_STATUS_URL` 로 지정할 수 있습니다.
-
-> **이 배포팩에 들어 있는 것 / 없는 것**
-> - **들어 있음**: `mac_status.py`(Open WebUI 도구) · `STATUS_PORT` 설정(`install.sh --port-status`, 기본 `8003` · `install.env` 에 저장) · 서브스크립트의 `{{STATUS_PORT}}` 치환.
-> - **들어 있지 않음**: 상태 페이지를 그려 주는 별도 웹 서버(`status_server.py`) 데몬. 이 팩은 그 서버를 포함·설치하지 않습니다. 그래서 그 서버가 따로 떠 있지 않으면 `mac_status` 는 `상태 페이지 API 응답 없음` 으로 답하고, 업타임·패닉 기록·도구 상태·비상 모드는 맥 로컬에서 직접 읽어 계속 보여줍니다.
-
-**상태 페이지 서버 확인** — `STATUS_PORT`(기본 `8003`)에서 `/api/status` 로 JSON(과 `/` 로 HTML 상태 페이지)을 내주는 로컬 HTTP 서버가 따로 있으면 됩니다. `mac_status` 가 읽는 JSON 구조(참고):
-```json
-{
-  "system": {"disk_free_gb": 0, "disk_total_gb": 0, "mem_used_gb": 0, "swap": "..."},
-  "omlx": {"server_up": true, "loaded": true, "rss_gb": 0},
-  "jobs": {"edit": [], "generate": []}
-}
-```
-- 맥미니 브라우저: `http://127.0.0.1:8003/` → 상태 페이지 · `http://127.0.0.1:8003/api/status` → JSON.
-- 응답이 없으면 서버가 안 떠 있는 것입니다: `curl -s http://127.0.0.1:8003/api/status` 로 먼저 확인하세요.
-- 상시 실행: 직접 준비한 상태 서버 스크립트가 있다면 `~/Library/LaunchAgents/` 의 plist로 등록해 `launchctl bootstrap gui/$(id -u) <plist>` 로 올릴 수 있습니다(이 팩에는 서버 스크립트·plist가 없습니다).
-
-**폰에서도 보기 (Tailscale · 제네릭 자리표시자만 사용)**
-1. 맥미니와 폰 모두 **Tailscale을 켜고 같은 tailnet** 에 로그인돼 있어야 합니다.
-2. 맥미니에서 상태 서버(`127.0.0.1:8003`)가 떠 있는 상태로, tailnet 안에서만 HTTPS로 노출합니다:
-   ```bash
-   tailscale serve --bg --https=8445 http://127.0.0.1:8003
-   ```
-   `8443` 이 이미 Open WebUI 등 다른 서비스에 쓰이고 있으면 그 포트를 피해 빈 HTTPS 포트(예: `8445`)를 고르세요. `tailscale serve status` 로 상태를 확인하고, 끌 때는 `tailscale serve reset`(serve 전체 해제)를 씁니다.
-3. 폰(Tailscale ON)에서 브라우저로 `https://<맥미니이름>.<tailnet-도메인>:8445/` 열기 → 상태 페이지. 정확한 주소는 Tailscale 관리 콘솔의 **Machines > 이 맥미니의 MagicDNS 이름**을 그대로 쓰면 됩니다. 브라우저의 **'홈 화면에 추가'** 를 해 두면 앱처럼 한 번에 열 수 있습니다.
-4. **Funnel(`tailscale funnel`)은 쓰지 마세요** — 테일넷 밖 공개 인터넷에 노출됩니다. 상태 페이지에는 프롬프트·비밀값이 표시되지 않더라도 테일넷 안에서만 여세요.
+- **영상·업스케일**: `video_gen` 은 `~/qwen-workspace/run_ltx_25.sh`·`run_ltx_10eros.sh` 를 호출하고, 두 스크립트는 공통 헬퍼 `~/images/unload_omlx_all.sh`(755 · 실패 시 LTX 중단)와 `~/ltx-2-mlx-venv/bin/ltx-2-mlx`, `~/upscalers/spandrel-venv/bin/python`(업스케일러)을 사용합니다. 해당 venv와 업스케일 모델(`~/upscalers/models/2xNomosUni_span_multijpg.pth`)은 모델과 함께 별도로 준비하세요(없으면 업스케일만 실패하고 원본 영상은 유지됩니다).
+- **oMLX 권장 설정 (원본 라이브 기준 · oMLX 0.8.9)**: oMLX `settings.json` / `model_settings.json` 은 oMLX 앱에서 설정합니다(이 팩에는 개인 설정을 싣지 않았습니다). 권장값: `sampling.max_context_window` **49152** · Qwen4 per-model `max_context_window` **49152** · `turboquant_kv_enabled` **false**(bf16 KV) · `scheduler.max_concurrent_requests` **2** · Qwen4-35B-A3B `dflash_enabled` **true**(드래프터 `Qwen4-35B-A3B-Dflash2`) · `integrations.splash_exact_cached_states` **false**
 
 ### 모델 목록(드롭다운) — `{{AI_NAME}} v3` 1개만 표시
 
@@ -307,12 +267,52 @@ quri-dist-20261225/
 - oMLX 가 `/v1/models` 로 raw 노출하는 모델과 프리셋 모델(`Swift-Qwen4-…`, `Muse-Glimmer-1.5-30B-Uncensored-MLX-4bit`, `Holo2-4B-4bit`, `Qwen4-35B-A3B-Dflash2`, `z-image-turbo-4bit`/`text_encoder`/`transformer`/`vae`, `ltx-2.5-q8`, `LTX-2.3-10Eros-MLX-q8`, `qwen-2.1-turbo-q8`, `qwen-omni-q8`, `gemma-3-12b-it-4bit` 등)은 Open WebUI `model` 테이블에 **`is_active=0` + `meta.hidden=true`** 행으로 등록해 드롭다운에서 가립니다. **행을 삭제하지는 않습니다**(되돌리기 쉬움).
 - 다시 보이게 하려면 예: `sqlite3 ~/.open-webui/webui.db "UPDATE model SET is_active=1, meta=json_remove(meta,'$.hidden') WHERE id='Muse-Glimmer-1.5-30B-Uncensored-MLX-4bit';"` (Open WebUI 재시작 후 반영).
 
----
+</details>
 
-## 6. 문제 해결 FAQ
+<details><summary><b>맥미니 로컬 AI 상태창 (STATUS_PORT=8003) & 폰(Tailscale) 접속</b></summary>
+
+### 맥미니 로컬 AI 상태창 (STATUS_PORT=8003)
+
+`mac_status`(도구 함수 `get_mac_status`)는 상태 페이지 API **`http://127.0.0.1:<STATUS_PORT>/api/status`**(기본 `STATUS_PORT=8003`)의 JSON을 읽어 디스크 여유·메모리·스왑·oMLX 로드 상태·이미지 작업·업타임·패닉 기록·꺼진 도구·비상 모드를 요약합니다. 다른 주소를 쓰려면 환경변수 `QURI_STATUS_URL` 로 지정할 수 있습니다.
+
+> **이 배포팩에 들어 있는 것 / 없는 것**
+> - **들어 있음**: `mac_status.py`(Open WebUI 도구) · `STATUS_PORT` 설정(`install.sh --port-status`, 기본 `8003` · `install.env` 에 저장) · 서브스크립트의 `{{STATUS_PORT}}` 치환.
+> - **들어 있지 않음**: 상태 페이지를 그려 주는 별도 웹 서버(`status_server.py`) 데몬. 이 팩은 그 서버를 포함·설치하지 않습니다. 그래서 그 서버가 따로 떠 있지 않으면 `mac_status` 는 `상태 페이지 API 응답 없음` 으로 답하고, 업타임·패닉 기록·도구 상태·비상 모드는 맥 로컬에서 직접 읽어 계속 보여줍니다.
+
+**상태 페이지 서버 확인** — `STATUS_PORT`(기본 `8003`)에서 `/api/status` 로 JSON(과 `/` 로 HTML 상태 페이지)을 내주는 로컬 HTTP 서버가 따로 있으면 됩니다. `mac_status` 가 읽는 JSON 구조(참고):
+
+```json
+{
+  "system": {"disk_free_gb": 0, "disk_total_gb": 0, "mem_used_gb": 0, "swap": "..."},
+  "omlx": {"server_up": true, "loaded": true, "rss_gb": 0},
+  "jobs": {"edit": [], "generate": []}
+}
+```
+
+- 맥미니 브라우저: `http://127.0.0.1:8003/` → 상태 페이지 · `http://127.0.0.1:8003/api/status` → JSON.
+- 응답이 없으면 서버가 안 떠 있는 것입니다: `curl -s http://127.0.0.1:8003/api/status` 로 먼저 확인하세요.
+- 상시 실행: 직접 준비한 상태 서버 스크립트가 있다면 `~/Library/LaunchAgents/` 의 plist로 등록해 `launchctl bootstrap gui/$(id -u) <plist>` 로 올릴 수 있습니다(이 팩에는 서버 스크립트·plist가 없습니다).
+
+### 폰에서도 보기 (Tailscale · 제네릭 자리표시자만 사용)
+
+1. 맥미니와 폰 모두 **Tailscale을 켜고 같은 tailnet** 에 로그인돼 있어야 합니다.
+2. 맥미니에서 상태 서버(`127.0.0.1:8003`)가 떠 있는 상태로, tailnet 안에서만 HTTPS로 노출합니다:
+
+   ```bash
+   tailscale serve --bg --https=8445 http://127.0.0.1:8003
+   ```
+
+   `8443` 이 이미 Open WebUI 등 다른 서비스에 쓰이고 있으면 그 포트를 피해 빈 HTTPS 포트(예: `8445`)를 고르세요. `tailscale serve status` 로 상태를 확인하고, 끌 때는 `tailscale serve reset`(serve 전체 해제)를 씁니다.
+3. 폰(Tailscale ON)에서 브라우저로 `https://<맥미니이름>.<tailnet-도메인>:8445/` 열기 → 상태 페이지. 정확한 주소는 Tailscale 관리 콘솔의 **Machines > 이 맥미니의 MagicDNS 이름**을 그대로 쓰면 됩니다. 브라우저의 **'홈 화면에 추가'** 를 해 두면 앱처럼 한 번에 열 수 있습니다.
+4. **Funnel(`tailscale funnel`)은 쓰지 마세요** — 테일넷 밖 공개 인터넷에 노출됩니다. 상태 페이지에는 프롬프트·비밀값이 표시되지 않더라도 테일넷 안에서만 여세요.
+
+</details>
+
+<details><summary><b>문제 해결 FAQ</b></summary>
 
 **Q. `check_models.py` 에서 모델이 `[없음]` 이나 `[작음]` 으로 나옵니다.**
 A. 폴더 이름이 `MODELS_GUIDE.md` 의 모델명과 정확히 같아야 합니다. 경로를 여러 곳에 나눠 뒀다면 `--model-dir` 를 두 번 이상 지정하세요.
+
 ```bash
 python3 scripts/check_models.py --preset full --model-dir ~/models --model-dir /Volumes/<VOLUME>/models
 ```
@@ -339,15 +339,34 @@ A. `bash scripts/install.sh --apply --rotate-secrets` (기존 값을 교체합�
 A. Quri(35B)와 Glimmer(30B)를 동시에 올리면 메모리가 부족합니다. 모델 스위처가 순차 전환·sticky 180초·워치독 자동 복귀를 처리합니다. Holo2 좌표 찾기는 Glimmer 로드 중 보류되며, Quri 복귀 후 다시 호출하면 됩니다.
 
 **Q. 모델 드롭다운에 `{{AI_NAME}} v3` 만 보이는데 다른 모델은 어디 갔나요?**
-A. 의도된 것입니다. oMLX raw 모델은 `is_active=0` + `meta.hidden=true` 행으로 가려 둔 것이고, `{{AI_NAME}} v3`(`smart_router_v3`, 고정 설명 줄 `Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B`)가 Qwen4·Glimmer를 알아서 전환하므로 따로 고를 필요가 없습니다. 잠깐 다시 보이게 하려면 위 5장의 SQL 예시를 쓰세요.
+A. 의도된 것입니다. oMLX raw 모델은 `is_active=0` + `meta.hidden=true` 행으로 가려 둔 것이고, `{{AI_NAME}} v3`(`smart_router_v3`, 고정 설명 줄 `Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B`)가 Qwen4·Glimmer를 알아서 전환하므로 따로 고를 필요가 없습니다. 잠깐 다시 보이게 하려면 위 상세 안내의 **모델 목록(드롭다운)** 절 SQL 예시를 쓰세요.
 
 **Q. 개인정보가 정말 없는지 확인하고 싶습니다.**
 A. `bash scripts/secret_and_privacy_scan.sh .` 를 실행하면 0건인지 검사합니다. 실제 키 리터럴 대조가 필요하면 팩 밖의 파일로 `--extra-secrets <파일>` 을 넘기세요.
 
----
+</details>
 
-## 7. 모델 라이선스·배포 주의
+<details><summary><b>변경 이력 요약 & 라이선스 · 배포 주의</b></summary>
+
+### 변경 이력 요약
+
+- **7판 (`quri-dist-20261225`, 2026-12-25)** — 도구 16/16 완전체(`내장 14 + 로컬 서버 2`, 외부 PC 원격 제어 도구 제외) · `cua_image_window` **v1.6.2** · `koharu_translate` **v1.0.3** · `personal_search` · 메모리 3계층 가드 · `smart_router_v3` **v3.1.3** · oMLX **0.8.9** 안내 · 모델 숨김(`{{AI_NAME}} v3` 1개만 표시) 반영
+  - `cua_image_window` **v1.6.2** — 2단계 턴 서킷 브레이커 `[TURN-BRAKE]` Soft→Hard · `~/.open-webui/uploads` 전체 나열 차단 `SCOPE_VIOLATION` · 도구 출력 3,000자 초과 Head/Tail 다이제스트 · provider_batch 언랩·UI 트리 슬림
+  - `koharu_translate` **v1.0.3** — Koharu 0.128.0 만화 번역 래퍼: oMLX 전체 언로드 → detect·OCR·inpaint → Glimmer 번역 → PNG → 재로드 · 0블록 해시 캐시 `no_text_cache.json` + `koharu_job.py`·`koharu_mcp.py`·`koharu_config.toml`(→ `~/.koharu/config.toml`)
+  - `personal_search` — `search_personal_files` 개인 파일·메모 통합 검색 v1.1.0 · 차단 경로 제외 · 루트별 TCC 타임아웃
+  - **메모리 3계층** — `memory/pinned_rules.yaml`(Tier1 불변 규칙 템플릿 444 · sha256 · `.tier1_golden` 자동 생성) + `memory-consolidation/consolidate_memory.py`(Tier2 스냅샷·Tier1 해시 가드)
+  - 시스템 프롬프트 규칙 추가(만화 번역·개인 파일 검색·무거운 로컬 앱 래퍼·메신저 대리 발화 `[{{AI_NAME}}]` 접두) · oMLX **0.8.9**
+- **7판 개편 (`v2026.12.25`)** — 옛 권한 3단계 프리셋(`1=6개 / 2=14개 / 3=16개`)을 없애고 **2단계 설치**(기본 코어 10 + 선택 확장 6 체크리스트)로 개편 · 모델 고정 설명 줄 · 상태창 안내 · `설치시작.command` 5번 메뉴 모델 다운로드 보조·`install.sh` 연동 · `qwen-omni-q8` 자동 조립 · `qwen-2.1-turbo-q8` mflux-save 수정 · 공개 HF LoRA 3종 자동 다운로드
+- **6판** — 도구 14/14 완전체(`내장 12 + 로컬 서버 2`, 외부 PC 원격 제어 도구 제외) · `cua_image_window` v1.5.6 · `smart_router_v3` v3.1.3 · 모델 숨김(드롭다운에 `{{AI_NAME}} v3` 1개만 표시) · 이미지 언로드 수정 · `ui.collapseIntermediateSteps=true` 반영
+- **v1.5.6 · v3.1.3 반영** — `cua_image_window` Filter v1.5.6(메신저 `pbcopy`→⌘V 규칙에 **`modifiers:["cmd"]` 복수형 배열 명시**(단수 `modifier`는 무시되어 한글 'ㅍ'만 찍힘) · 이미지 `osascript … «class PNGf»` 클립보드→⌘V 줄 추가 · 권한 없는 `System Events keystroke` 대안 문구 제거 · 기존 루프/CRD/SSH 가드 유지) · `image_edit`·`image_gen_qwen` **oMLX 언로드 버그 수정**(`/api/status.loaded_models` 기준으로 실제 로드 모델 전체 언로드 · `models_loading` 0 재조회 확인 · 실패 시 fail-closed로 mflux 미시작) · `smart_router_v3` Pipe v3.1.3(`_run_task` 진입부 `~/images/.image-edit.lock` non-blocking flock 가드 · 로드된 모델이 없으면 스킵) · LTX 2종이 공통 헬퍼 `~/images/unload_omlx_all.sh`(755)를 호출(실패 시 LTX 중단) · Open WebUI 사용자 설정 `ui.collapseIntermediateSteps=true`(중간 단계 접기) 시드 추가
+- **v1.5.4 · v3.1.2 반영** — `cua_image_window` Filter v1.5.4(대형 cua-driver 도구 스키마 설명 압축 `_compress_heavy_tool_schemas` · 인용구 마스킹 · 4상태 의도 판별 `[READ-ONLY-GUARD]`/`[NO-SEND-GUARD]` · UI 트리 슬라이딩 윈도우/경량화 · `WINDOW_STATE_BOUNDARY_SENTENCE` · `SSH_PREFLIGHT_NO_BYPASS_RULE`) · 압축된 시스템 프롬프트 · `smart_router_v3` Pipe v3.1.2(compaction 요약 QURI 고정 · Holo2 선제 `/unload` timeout 2.0s · `[USER-INTENT-LOCK]` 점수 제외) · `chat.tool_search.always_loaded` 12개(3단계: 읽기 GUI `tool_list_windows_post`·`tool_get_window_state_post` + `tool_read_file_post`·`tool_list_directory_post` + `find_ui_coord` 포함, 쓰기 GUI 11개는 `deferred` 유지 · 1단계 5개 · 2단계 7개) · `chat.tool_search.defer_threshold` 350 · `tools.output_max_chars` 12000 · `chat.context_compaction` 26000 tokens / 20% · `ask_glimmer`·`find_ui_coord` 압축 스키마
+
+전체 변경 이력: **[CHANGELOG.md](CHANGELOG.md)**
+
+### 라이선스 · 배포 주의
 
 - 모델 가중치는 이 팩에 포함되지 않으며, 각 Hugging Face 저장소의 라이선스·이용약관을 따릅니다. 일부 커뮤니티 변환본은 라이선스가 다를 수 있으니 다운로드 전에 원본 저장소를 확인하세요.
 - `MODELS_GUIDE.md` 의 저장소 ID는 참고용이며, 파일 구성이 정확히 일치하지 않을 수 있습니다. `check_models.py` 로 최소 크기·핵심 파일을 확인하세요.
 - 이 팩 자체를 공유할 때는 `SHA256SUMS.txt` 를 함께 전달하고, 공유 전에 `secret_and_privacy_scan.sh` 를 다시 돌리세요.
+
+</details>
