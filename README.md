@@ -198,7 +198,7 @@ quri-dist-20261225/
    | 단계 | 도구 | 활성 | 내용 |
    |---|---|---|---|
    | 1 | 기본 코어 10개 | **10/16 (항상 ON)** | 대화·코딩 `ask_glimmer` · 조회·문서 `web_tools`, `info_tools`, `mac_status`, `doc_media_tools`, `image_show` · 눈과 손·검색 `find_ui_coord`, `server:cua-driver`, `server:qwen-local-tools`, `personal_search`. 맥 내장 SSD 256GB에서도 가능 |
-   | 2 | 선택 확장 6개 | **선택한 것만 ON (기본 0/6)** | 체크리스트 번호 1~6: `image_gen`, `image_edit`, `image_gen_qwen`, `video_gen`, `koharu_translate`, `python_exec`. 기본 OFF, 번호를 콤마로 입력(`1,4`) · `all` · Enter(건너뛰기). 선택 결과는 활성 도구 수(10~16/16)·모델 `toolIds`·`always_loaded` 에 바로 반영 |
+   | 2 | 선택 확장 6개 | **선택한 것만 ON (기본 0/6)** | 체크리스트 번호 1–6: `image_gen`, `image_edit`, `image_gen_qwen`, `video_gen`, `koharu_translate`, `python_exec`. 기본 OFF, 번호를 콤마로 입력(`1,4`) · `all` · Enter(건너뛰기). 선택 결과는 활성 도구 수(10–16/16)·모델 `toolIds`·`always_loaded` 에 바로 반영 |
 
    - 선택하지 않은 선택 확장은 등록만 되고 `is_active=0` 으로 꺼져 있으며, 모델 `toolIds`·`always_loaded` 에도 들어가지 않습니다. 나중에 `--extras` 로 다시 등록하면 켜거나 끌 수 있습니다.
    - 권한 문구는 선택과 관계없이 동일한 기준(되돌리기 어려운 작업은 먼저 확인 · 자격증명 금지 · 권한 자기 확대 금지)이며, 시스템 프롬프트의 활성/비활성 도구 목록만 선택에 맞게 렌더링됩니다.
