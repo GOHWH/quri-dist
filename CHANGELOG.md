@@ -277,6 +277,20 @@
 - 미실시: 클린 macOS 실기에서 Open WebUI·oMLX 실동작 확인은 샌드박스에서 수행하지 않음(정적·모의 검증만).
 - 파일 수 70개(스크린샷 5 포함), 압축(`quri-dist-20261225.tar.gz`) 3,112,250 B, SHA-256 `abffe322ee754c20e155fc41e019e0ca8e259d76eaddfce35c873700a08fdcc0` (tar 소유자 `root/wheel` · Release `v2026.12.25` 첨부 교체).
 
+### 배포팩 7판 개편 — 스마트 라우터 v3.2.8 · 최신 video_gen (12:02판) (2026-12-26)
+- **`smart_router_v3` Pipe `v3.2.3` → `v3.2.8`** (`templates/smart_router_v3_pipe.py` · `owui_seed.json` 메타 동기화 · 헤더 `title: {{AI_NAME}}` 유지 · 고정 설명 줄 유지)
+  - **Glimmer 답변 예약 튜닝 (v3.2.4 → v3.2.8)**: 작은 구간 `max_tokens ≤ 128` 답변 예약 **32** 복원(128 = 생각 96 + 답 32) · 그 외 구간 `reserve = max(32, max_tokens // 4)` 유지(512 = 생각 384) · 큰 상한은 `thinking_budget` 4,096 캡 유지 · QURI 경로·영문 수학 신호 무변경. 상수 `GLIMMER_ANSWER_RESERVE_MIN 32` · `GLIMMER_ANSWER_RESERVE_SMALL_MAX 128` 추가.
+- **`video_gen` 12:02 최신판** (`templates/video_gen.py` · `owui_seed.json` `generate_video` specs 동기화)
+  - **anime 자동 라우팅(안전망)** — `_ANIME_PROMPT_RE` · `_resolve_video_branch`: 프롬프트에 anime/2D/ANIMSTY/illustration/cartoon/일러스트/카툰/애니메이션 신호가 있으면 `general`·빈 model_type 을 `anime` 으로 자동 라우팅(명시 `portrait_nsfw` 는 유지).
+  - **빈 프롬프트 자동 확장** — `_default_video_prompt` · `generate_video(prompt="")`: `prompt` 가 비어도 첨부·영상·모델 유형에 맞는 기본 프롬프트로 채워 실패하지 않음 · `owui_seed.json` 의 `generate_video` `required` 에서 `prompt` 해제.
+  - **anime 첨부 캐릭터 특징 명시** — anime 규칙에서 자세/손발/몸 위치 문장을 제거하고, 첨부 이미지가 있으면 먼저 캐릭터를 보고 머리색·헤어스타일(길이·앞머리·트윈테일/포니테일)·눈 색/모양·리본·머리 장식·액세서리·의상 색/컷/디테일을 프롬프트에 명시해 클립 내내 같은 캐릭터를 유지(의상이 바뀌어도 캐릭터는 동일).
+  - 10Eros 구체화 문구 "general/LTX 2.5 or anime" 로 정정 · 개인 경로/호스트는 `{{AI_SSD_DIR}}`·`{{IMAGE_BASE_URL}}` 플레이스홀더로 복원.
+- **`scripts/verify.sh`** — 1c·DB 검증 버전 3.2.8 · 라우터 상수 토큰 · `video_gen` 새 토큰(자동 감지·기본 프롬프트·첨부 캐릭터 고정) · seed `video_gen` 검증(prompt required 해제·자동 확장·안전망·AUTO 문구) 추가.
+- 문서: `README.md` · `VERIFY_REPORT.txt` [14].
+- 검증(최종 상태): `secret_and_privacy_scan.sh` **0 hits**(files_scanned=72 · forbidden_literals=25) · 수동 금지어 grep 0건 · `SHA256SUMS.txt` **68/68** · `verify.sh --pack-only` **PASS=125 WARN=0 FAIL=0** · `bash -n` 13/13 · `py_compile` 32/32 · 동작 스모크 PASS · 격리 모의 설치 4종(`none` / `image_gen,video_gen` / `all` / `1,4`) install rc=0 · verify **PASS=190 WARN=2 FAIL=0**.
+- 원본: 맥미니 라이브 `smart_router_v3_pipe.py`(65,164자 · SHA-256 `d9cc67d1…18de5103b`) · `_h2s2_tool_video_gen.py`(45,074자 · MD5 `26ce7f39…3d0f2`) 읽기 전용 반출 대조(맥미니 라이브·oMLX·DB 무접촉).
+- 파일 수 70개(스크린샷 5 포함), 압축(`quri-dist-20261225.tar.gz`) 3,116,581 B, SHA-256 `0bd6420ee57b457c67081d43348b92f5b2de493d86581fb07eda5de4ef55ab90` (tar 소유자 `root/wheel` · Release `v2026.12.25` 첨부 교체).
+
 ---
 
 ## 버전 요약
@@ -284,9 +298,9 @@
 | 구성 요소 | 변천 |
 |---|---|
 | `cua_image_window` Filter | v1.0.0 → v1.1.0 → v1.2.0 → v1.3.0 → v1.4.0 → v1.4.1 → v1.5.0 → v1.5.1 → v1.5.2 → v1.5.3 → v1.5.4 → v1.5.5 → v1.5.6 → v1.6.0 → v1.6.1 → v1.6.2 → **v1.6.3** |
-| `smart_router_v3` Pipe | v3.1.1 → v3.1.2 → v3.1.3 → v3.2.0 → v3.2.1 → v3.2.2 → **v3.2.3** |
+| `smart_router_v3` Pipe | v3.1.1 → v3.1.2 → v3.1.3 → v3.2.0 → v3.2.1 → v3.2.2 → v3.2.3 → v3.2.4 → v3.2.5 → v3.2.6 → v3.2.7 → **v3.2.8** |
 | `glimmer_router_filter` (레거시) | v1.0.0 → **v1.0.1** (기본 비활성 · 단일 라우팅은 `smart_router_v3`) |
 | `koharu_translate` 도구 | v1.0.0 → v1.0.1 → v1.0.2 → **v1.0.3** |
 | `personal_search` 도구 | v1.0.0 → **v1.1.0** |
 | 메모리 가드 | 3계층(pinned_rules Tier1 + 스냅샷 Tier2 + 해시 가드) |
-| 배포팩(`quri-dist`) | 초판 → `설치시작.command` → 14/14 완전체 → v1.5.3 → v3.1.2/3.1.3 → 6판 → 7판(2026-12-25) → **7판 개편(2단계 설정: 기본 코어 10 + 선택 확장 6)** → 모델 다운로드 보조 메뉴·install.sh 연동 → qwen-omni-q8 자동 조립·공개 HF LoRA 3종 자동 다운로드 → oMLX 순수 튜닝 템플릿 안전 병합 → 2배 업스케일 적용 범위 문서화 → 모델 표시명 `{{AI_NAME}}`(v3 접미사 제거) → 라우터 v3.2.3 · 프록시 · 벤치 저장 · 영상 이어붙이기 → 하네스 v1.6.3 · 압축 프롬프트 · guides 4종 · droidpod_batch · image_show 비전 입력 |
+| 배포팩(`quri-dist`) | 초판 → `설치시작.command` → 14/14 완전체 → v1.5.3 → v3.1.2/3.1.3 → 6판 → 7판(2026-12-25) → **7판 개편(2단계 설정: 기본 코어 10 + 선택 확장 6)** → 모델 다운로드 보조 메뉴·install.sh 연동 → qwen-omni-q8 자동 조립·공개 HF LoRA 3종 자동 다운로드 → oMLX 순수 튜닝 템플릿 안전 병합 → 2배 업스케일 적용 범위 문서화 → 모델 표시명 `{{AI_NAME}}`(v3 접미사 제거) → 라우터 v3.2.3 · 프록시 · 벤치 저장 · 영상 이어붙이기 → 하네스 v1.6.3 · 압축 프롬프트 · guides 4종 · droidpod_batch · image_show 비전 입력 → 스마트 라우터 v3.2.8 · 최신 video_gen(anime 자동 감지 · 빈 prompt 자동 확장 · 첨부 캐릭터 특징 고정) |

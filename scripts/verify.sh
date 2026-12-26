@@ -155,8 +155,8 @@ else
   fail "oMLX 튜닝 템플릿 검증 실패"; cat /tmp/quri_omlx_tpl_check.txt
 fi
 
-# 1c) owui_seed.json · 라우터 v3.2.3 정합성 (표시명 {{AI_NAME}} 유지 · glimmer_router 레거시 비활성 · video_gen anime · 10Eros 네거티브)
-echo "-- 1c. owui_seed.json · 라우터 v3.2.3 정합성"
+# 1c) owui_seed.json · 라우터 v3.2.8 정합성 (표시명 {{AI_NAME}} 유지 · glimmer_router 레거시 비활성 · video_gen anime · 10Eros 네거티브)
+echo "-- 1c. owui_seed.json · 라우터 v3.2.8 정합성"
 if python3 - "$PACK_DIR" >/tmp/quri_seed_check.txt 2>&1 <<'PY'
 import json, os, sys
 pack = sys.argv[1]
@@ -166,7 +166,7 @@ sr = d["functions"]["smart_router_v3"]
 if sr.get("name") != "{{AI_NAME}}": errs.append("smart_router_v3 name=%r" % (sr.get("name"),))
 man = sr.get("meta", {}).get("manifest", {})
 if man.get("title") != "{{AI_NAME}}": errs.append("smart_router_v3 manifest.title=%r" % (man.get("title"),))
-if man.get("version") != "3.2.3": errs.append("smart_router_v3 manifest.version=%r" % (man.get("version"),))
+if man.get("version") != "3.2.8": errs.append("smart_router_v3 manifest.version=%r" % (man.get("version"),))
 if sr.get("meta", {}).get("description") != "Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B": errs.append("smart_router_v3 meta.description")
 md = d["models"]["smart_router_v3"]
 if md.get("name") != "{{AI_NAME}}": errs.append("model smart_router_v3 name=%r" % (md.get("name"),))
@@ -182,13 +182,22 @@ if vg is None: errs.append("video_gen generate_video spec missing")
 else:
     if "anime" not in vg.get("parameters", {}).get("properties", {}).get("model_type", {}).get("enum", []): errs.append("video_gen model_type enum anime missing")
     if "CONTINUING AN UPLOADED VIDEO" not in vg.get("description", ""): errs.append("video_gen description continuation rule missing")
+    if "PROMPT: always pass a detailed prompt" not in vg.get("description", ""): errs.append("video_gen description empty-prompt auto-expand rule missing")
+    if "AUTOMATIC SAFETY NET" not in vg.get("description", ""): errs.append("video_gen description anime auto-detect safety net missing")
+    if "Attached-character identity lock:" not in vg.get("description", ""): errs.append("video_gen description anime attached-character identity lock missing")
+    _vgp = vg.get("parameters", {})
+    if "prompt" in (_vgp.get("required") or []): errs.append("video_gen prompt is still required (빈 프롬프트 자동 확장이므로 required 해제)")
+    _vgprops = _vgp.get("properties", {})
+    if "if prompt is accidentally empty the tool builds a context-based default prompt" not in _vgprops.get("prompt", {}).get("description", ""): errs.append("video_gen prompt param auto-expand note missing")
+    if "Attached-character identity lock" in vg.get("description", "") and "pose, hand/foot positions, joint directions, start-middle-end motion, character count/positions" in _vgprops.get("prompt", {}).get("description", ""): errs.append("video_gen prompt param still has old anime pose-expansion text")
+    if "AUTO: if the prompt contains anime/2D/ANIMSTY/illustration/cartoon signals" not in _vgprops.get("model_type", {}).get("description", ""): errs.append("video_gen model_type auto-route note missing")
 rt = open(os.path.join(pack, "templates/smart_router_v3_pipe.py"), encoding="utf-8").read()
 if not rt.startswith('"""\ntitle: {{AI_NAME}}\n'): errs.append("router header title is not {{AI_NAME}}")
-if "\nversion: 3.2.3\n" not in rt[:4000]: errs.append("router version is not 3.2.3")
-for tok in ("GLIMMER_MAX_TOKENS_CAP", "GLIMMER_THINKING_BUDGET", "_apply_quri_thinking_plan", "score_deep_reasoning", "strip_attached_files"):
+if "\nversion: 3.2.8\n" not in rt[:4000]: errs.append("router version is not 3.2.8")
+for tok in ("GLIMMER_MAX_TOKENS_CAP", "GLIMMER_THINKING_BUDGET", "GLIMMER_ANSWER_RESERVE_MIN", "GLIMMER_ANSWER_RESERVE_SMALL_MAX", "_apply_quri_thinking_plan", "score_deep_reasoning", "strip_attached_files"):
     if tok not in rt: errs.append("router missing " + tok)
 vt = open(os.path.join(pack, "templates/video_gen.py"), encoding="utf-8").read()
-for tok in ("_extract_last_frame", "_concat_videos", "-continued.mp4", 'branch = "anime"'):
+for tok in ("_extract_last_frame", "_concat_videos", "-continued.mp4", "_ANIME_PROMPT_RE", "_resolve_video_branch", "_default_video_prompt", "Attached-character identity lock:"):
     if tok not in vt: errs.append("video_gen.py missing " + tok)
 gt = open(os.path.join(pack, "templates/glimmer_router_filter.py"), encoding="utf-8").read()
 if "\nversion: 1.0.1\n" not in gt[:1000]: errs.append("glimmer_router_filter version is not 1.0.1")
@@ -215,12 +224,12 @@ if "{{QURI_SERVERS_DIR}}/quri-v3-proxy.out.log" not in pl or "com.quri.quri-v3-p
 if errs:
     for e in errs: print("ERROR:", e)
     sys.exit(1)
-print("OK seed: smart_router_v3 3.2.3 · {{AI_NAME}} · glimmer_router off · cua_image_window 1.6.3 · video_gen anime · 10Eros 12 negatives · proxy · guides/specs")
+print("OK seed: smart_router_v3 3.2.8 · {{AI_NAME}} · glimmer_router off · cua_image_window 1.6.3 · video_gen anime auto-detect/identity lock/빈 prompt 해제 · 10Eros 12 negatives · proxy · guides/specs")
 PY
 then
-  ok "owui_seed.json · 라우터 v3.2.3 정합성 (표시명 {{AI_NAME}} · glimmer_router 비활성 · cua v1.6.3 · video_gen anime · 10Eros 네거티브 12 · 프록시 · guides 도구 설명)"
+  ok "owui_seed.json · 라우터 v3.2.8 정합성 (표시명 {{AI_NAME}} · glimmer_router 비활성 · cua v1.6.3 · video_gen anime 자동감지/첨부 캐릭터 고정/빈 prompt 자동 확장 · 10Eros 네거티브 12 · 프록시 · guides 도구 설명)"
 else
-  fail "owui_seed.json · 라우터 v3.2.3 정합성 실패"; cat /tmp/quri_seed_check.txt
+  fail "owui_seed.json · 라우터 v3.2.8 정합성 실패"; cat /tmp/quri_seed_check.txt
 fi
 
 # 1d) 압축 시스템 프롬프트 · cua_image_window v1.6.3 · guides · droidpod_batch 정적 검증
@@ -476,11 +485,11 @@ for _tid, _tok in (("koharu_translate", "NO_TEXT_BLOCKS"), ("personal_search", "
     _tc = one("select content from tool where id=?", (_tid,)) or ""
     check(_tok in _tc, f"tool {_tid} content has {_tok}")
 check("1.0.3" in (one("select content from tool where id='koharu_translate'") or ""), "tool koharu_translate version 1.0.3")
-# smart_router_v3 v3.2.3 반영 확인
+# smart_router_v3 v3.2.8 반영 확인
 srv = one("select json_extract(meta,'$.manifest.version') from function where id='smart_router_v3'")
-check(srv == "3.2.3", f"function smart_router_v3 version={srv} (기대 3.2.3)")
+check(srv == "3.2.8", f"function smart_router_v3 version={srv} (기대 3.2.8)")
 srtxt = one("select content from function where id='smart_router_v3'") or ""
-check(all(x in srtxt for x in ('HOLO2_PREEMPT_TIMEOUT", "2.0"', "HOLO2_PREEMPT_TIMEOUT", "strip_intent_lock", "_try_acquire_task_gpu_lock", "TASK_GPU_LOCK_PATH", "GLIMMER_MAX_TOKENS_CAP", "GLIMMER_THINKING_BUDGET", "_apply_quri_thinking_plan", "score_deep_reasoning", "finish_reason", "strip_attached_files")), "function smart_router_v3 has v3.2.3 features (Holo2 선제 /unload timeout=2.0 · strip_intent_lock · __task__ GPU 락 가드 · 깊은 추론 라우팅 · thinking_budget · finish_reason · attached_files 제거)")
+check(all(x in srtxt for x in ('HOLO2_PREEMPT_TIMEOUT", "2.0"', "HOLO2_PREEMPT_TIMEOUT", "strip_intent_lock", "_try_acquire_task_gpu_lock", "TASK_GPU_LOCK_PATH", "GLIMMER_MAX_TOKENS_CAP", "GLIMMER_THINKING_BUDGET", "GLIMMER_ANSWER_RESERVE_MIN", "GLIMMER_ANSWER_RESERVE_SMALL_MAX", "_apply_quri_thinking_plan", "score_deep_reasoning", "finish_reason", "strip_attached_files")), "function smart_router_v3 has v3.2.8 features (Holo2 선제 /unload timeout=2.0 · strip_intent_lock · __task__ GPU 락 가드 · 깊은 추론 라우팅 · thinking_budget · Glimmer 작은 구간 답변 예약 32 · finish_reason · attached_files 제거)")
 # image_edit / image_gen_qwen 언로드 수정
 for _tid in ("image_edit", "image_gen_qwen"):
     _tt = one("select content from tool where id=?", (_tid,)) or ""

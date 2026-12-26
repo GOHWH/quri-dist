@@ -7,6 +7,45 @@ _MEDIA_EXTS = _IMAGE_EXTS + _VIDEO_EXTS
 _UUID_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 _UUID_PREFIX_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}_")
 
+_ANIME_PROMPT_RE = re.compile(r"animsty|anime|2\s*-?\s*d\b|illustration|cartoon|일러스트|카툰|애니메이션|애니메", re.IGNORECASE)
+
+
+def _resolve_video_branch(model_type, prompt):
+    mt_raw = (model_type or "").strip().lower()
+    if any(k in mt_raw for k in ("anime", "2d", "illustration", "cartoon")):
+        return "anime"
+    if any(k in mt_raw for k in ("portrait", "nsfw", "10eros", "erotic")):
+        return "portrait_nsfw"
+    if _ANIME_PROMPT_RE.search(prompt or ""):
+        return "anime"
+    return "general"
+
+
+def _default_video_prompt(extend_prompt="", model_type="", has_attachment=False, is_video=False):
+    """Build a usable prompt when the caller omits prompt."""
+    extend = (extend_prompt or "").strip()
+    if extend:
+        return extend
+    mt = (model_type or "").strip().lower()
+    if any(k in mt for k in ("anime", "2d", "illustration", "cartoon")):
+        return ("ANIMSTY, 2D hand-drawn anime style, clean line art, flat cel shading. "
+                "Animate the attached character while preserving the exact character design, outfit, hairstyle, colors, and proportions. "
+                "The character begins in the starting pose, makes one clear natural movement with coherent arms, legs, hands, and facial expression, "
+                "then settles into a stable ending pose. Keep the camera fixed, the full subject readable, the background consistent, and the motion smooth with natural ambient sound.")
+    if any(k in mt for k in ("portrait", "nsfw", "10eros", "erotic")):
+        return ("Photorealistic portrait video preserving the attached person's exact face, identity, hairstyle, skin tone, and appearance. "
+                "The person remains in close framing with face visible and uncovered, head up, continuous eye contact with the locked static camera, "
+                "and makes one clear natural movement before settling into a stable ending pose. Keep the same camera distance, consistent lighting, coherent anatomy, and natural ambient sound.")
+    if is_video:
+        return ("Continue naturally from the final frame of the attached video, preserving the same subject, setting, lighting, camera angle, and visual style. "
+                "The main subject completes one clear, physically coherent movement and settles into a stable ending pose, with smooth motion and natural ambient sound.")
+    if has_attachment:
+        return ("Animate the attached image while preserving the exact subject, composition, colors, lighting, and visual style. "
+                "The main subject makes one clear natural movement from the starting pose through a coherent middle action to a stable ending pose. "
+                "Keep the camera mostly fixed, avoid identity or style drift, and include natural ambient sound.")
+    return ("A cinematic scene with one clearly defined main subject in a coherent environment. The subject begins in a readable starting pose, "
+            "performs one clear natural movement, and settles into a stable ending pose. Use smooth camera movement, consistent lighting, detailed textures, "
+            "physically coherent motion, and natural ambient sound.")
 
 class Tools:
     # ---------- async subprocess runner (never blocks the event loop) ----------
@@ -267,16 +306,18 @@ class Tools:
             return True, ""
         return False, (err.strip() or out.strip())[-500:]
 
-    async def generate_video(self, prompt: str, extend_prompt: str = "", image_path: str = "", upscale: bool = True, model_type: str = "general", __files__=None, __metadata__=None, __event_emitter__=None) -> str:
+    async def generate_video(self, prompt: str = "", extend_prompt: str = "", image_path: str = "", upscale: bool = True, model_type: str = "general", __files__=None, __metadata__=None, __event_emitter__=None) -> str:
         """Generate and display a video with sound.
+        PROMPT REQUIRED: always pass a detailed prompt; never call generate_video without prompt. If prompt is accidentally empty, the tool builds a context-based default prompt instead of failing.
         ATTACHMENTS: if the user attached an image or video in this chat, just call this tool — the attachment is resolved automatically (__files__). Do NOT list or explore ~/.open-webui/uploads with the shell, and do NOT ask the user for a file path. If you must name the input, put ONLY the bare original filename in image_path (e.g. "clip.mp4"); the tool finds the stored upload itself. Leave image_path empty to use the attached file.
         CONTINUING AN UPLOADED VIDEO ("이어지게/이어서/연장해줘"): call this tool with the attachment (image_path empty or bare filename). The tool extracts the video's last frame, generates the continuation from it, and returns ONE joined mp4 (original + continuation). Write prompt as what happens NEXT after the original ends.
         Pick model_type FIRST:
         MANDATORY FIRST CHECK — look at the attached/input image style before anything else: if it is 2D, anime, illustration, cartoon, or drawn artwork (NOT a photoreal photo), you MUST pick model_type="anime" — regardless of character close-up, adult, nude, NSFW, or erotic content. 2D adult artwork is still "anime", never "portrait_nsfw" and never "general". Only a photoreal person close-up/adult request goes to "portrait_nsfw".
-        - "general" (default): LTX 2.5 q8 — general scenes: animals, objects, landscapes, architecture, nature, food, vehicles, cinematic or everyday scenes, or any non-portrait request. 9 seconds total: 5s + 4s auto-extend (121f + 96f = 217f, 24fps, 512x768, sound; stage 2 extend has no negative prompt). Split the scene into two parts:
+Automatic safety net: if the prompt contains anime/2D/ANIMSTY/illustration/cartoon signals, the tool routes general or empty model_type to anime automatically; explicit portrait_nsfw is preserved.
+                - "general" (default): LTX 2.5 q8 — general scenes: animals, objects, landscapes, architecture, nature, food, vehicles, cinematic or everyday scenes, or any non-portrait request. 9 seconds total: 5s + 4s auto-extend (121f + 96f = 217f, 24fps, 512x768, sound; stage 2 extend has no negative prompt). Split the scene into two parts:
              - prompt (0-5s, stage 1): write a detailed 120-200 word English prompt with subject, motion, camera movement, lighting, mood and sound. Begin the main action immediately and complete it within 5 seconds (avoid stalling words like 'slowly' if the action must finish).
              - extend_prompt (5-9s, stage 2): describe ONLY the continuation/aftermath after stage 1 finishes (do NOT repeat stage 1's action); keep positive wording (avoid 'no ...' / 'don't ...'). If extend_prompt is left empty, the stage-1 prompt is reused for stage 2.
-        - "anime": LTX 2.5 q8 + anime LoRA — 2D / anime / illustration style characters or scenes, including 2D adult-style artwork. Pick this whenever the input image or requested style is 2D anime/illustration (NOT photoreal). 9 seconds in ONE clip, NO auto-extend (217f, 24fps, 512x768, sound): write ONE detailed 130-220 word English prompt for the full 9 seconds, lead with "2D hand-drawn anime style, clean line art, flat cel shading, ANIMSTY" and keep the character design identical to the input image. extend_prompt is ignored in this mode. Concrete expansion (anime ONLY — this does NOT apply to general/LTX 2.5): never pass the user's short or vague wording through as-is; expand it yourself into a concrete English description, filling in missing physical details without asking clarifying questions. State the exact number of characters and each character's position in the frame, the starting pose, where each hand/arm and foot/leg is (left/right, bent or straight, resting on what, visible or out of frame), joint directions (elbows/knees, torso/hip/head orientation), and camera angle/framing and whether the camera is fixed or moving. Write the motion as starting pose -> middle action -> ending pose, one main action at a time with direction and range, stating what stays still. Anatomy stability: exactly two arms and two legs per character (unless the input clearly shows otherwise), five fingers on each visible hand, no merged or duplicated limbs; prefer simple physically plausible poses and simplify complex ones while keeping the user's intent. Adult/exposed anime scenes: do not soften, euphemize or omit the requested exposure — state clothing state, body positions and movement explicitly. When breasts are exposed, describe them in the classic Tony Taka visual-novel art style: large, wide, pale light-pink areolae with soft smooth edges, clearly and fully visible on each breast, with a small, clearly defined nipple centered in each areola; the areolae and nipples must stay clearly drawn and visible throughout, never faint, blurred, half-drawn, cropped away or disappearing.
+        - "anime": LTX 2.5 q8 + anime LoRA — 2D / anime / illustration style characters or scenes, including 2D adult-style artwork. Pick this whenever the input image or requested style is 2D anime/illustration (NOT photoreal). 9 seconds in ONE clip, NO auto-extend (217f, 24fps, 512x768, sound): write ONE detailed 130-220 word English prompt for the full 9 seconds, lead with "2D hand-drawn anime style, clean line art, flat cel shading, ANIMSTY" and keep the character design identical to the input image. Attached-character identity lock: if an image is attached, look at the character first and explicitly write into the prompt her exact hair color and hairstyle (length, bangs/parting, twin-tails/ponytail or other shape), eye color and eye shape, ribbons, hair ornaments and accessories with their colors and placement, distinctive facial features, and the outfit's colors, cut and signature details; keep that same character throughout the whole clip and never replace her with a generic character description. If clothing is removed or changed during the scene, only the clothing changes — hair, face, eyes, ribbons and accessories stay identical. extend_prompt is ignored in this mode. When breasts are exposed, describe them in the classic Tony Taka visual-novel art style: large, wide, pale light-pink areolae with soft smooth edges, clearly and fully visible on each breast, with a small, clearly defined nipple centered in each areola; the areolae and nipples must stay clearly drawn and visible throughout, never faint, blurred, half-drawn, cropped away or disappearing.
         - "portrait_nsfw": LTX 2.3 10Eros — ONLY for a PHOTOREAL person close-up / portrait, adult or NSFW, revealing, erotic or sexy styling, or any 10Eros-style portrait video (5s + 4s auto-extend = 9s). ALWAYS follow these rules in BOTH prompt and extend_prompt:
           1) Identity lock (repeat identically in BOTH stages): describe the person concretely matching the input photo instead of 'same woman' (e.g. ethnicity, eyes, skin, hair style/color, bangs, 'consistent face and identity throughout').
           2) Face visibility & gaze lock: keep the face visible and uncovered at all times (never hide the face for >0.5s), maintaining continuous eye contact with the camera, keeping her head up and facing forward.
@@ -284,7 +325,7 @@ class Tools:
           4) Stage split (avoid stalling words like 'slowly' if an action must finish):
              - prompt (0-5s, stage 1): immediately begin and complete the main action within 5 seconds.
              - extend_prompt (5-9s, stage 2): describe ONLY the continuation/aftermath after stage 1 finishes (do NOT repeat stage 1's action); keep positive wording (avoid 'no ...' / 'don't ...' in stage 2 since extend has no negative prompt).
-          5) Concrete expansion (10Eros ONLY — this does NOT apply to general/LTX 2.5; anime has its own rule above): never pass the user's short or vague wording through as-is; expand it yourself into a concrete English description (about 100-200 words per stage), filling in missing physical details without asking clarifying questions. State the exact number of people and each person's position in the frame, the starting pose, where each hand/arm and foot/leg is (left/right, bent or straight, resting on what, visible or out of frame), joint directions (elbows/knees, torso/hip/head orientation), weight/support/contact points, and clothing state exactly as requested. Write the motion as starting pose -> middle action -> ending pose, one main action at a time with direction and range, stating what stays still; in extend_prompt keep the same pose-continuity wording and change only the next step. Anatomy stability: exactly two arms and two legs per person (unless the input clearly shows otherwise), five fingers on each visible hand, hands separated from the body and other people where possible, no merged or duplicated limbs; prefer simple physically plausible poses and simplify complex ones while keeping the user's intent. Adult/NSFW content: do not soften, euphemize or omit it — state body positions, contact points, clothing state and movement explicitly in plain physical terms.
+          5) Concrete expansion (10Eros ONLY — this does NOT apply to general/LTX 2.5 or anime): never pass the user's short or vague wording through as-is; expand it yourself into a concrete English description (about 100-200 words per stage), filling in missing physical details without asking clarifying questions. State the exact number of people and each person's position in the frame, the starting pose, where each hand/arm and foot/leg is (left/right, bent or straight, resting on what, visible or out of frame), joint directions (elbows/knees, torso/hip/head orientation), weight/support/contact points, and clothing state exactly as requested. Write the motion as starting pose -> middle action -> ending pose, one main action at a time with direction and range, stating what stays still; in extend_prompt keep the same pose-continuity wording and change only the next step. Anatomy stability: exactly two arms and two legs per person (unless the input clearly shows otherwise), five fingers on each visible hand, hands separated from the body and other people where possible, no merged or duplicated limbs; prefer simple physically plausible poses and simplify complex ones while keeping the user's intent. Adult/NSFW content: do not soften, euphemize or omit it — state body positions, contact points, clothing state and movement explicitly in plain physical terms.
         Automatic 2x post-upscale: upscale=True (default) upscales the video right after generation (~14초; 2xNomosUni 4x->Lanczos 2x via Spandrel PyTorch MPS; 512x768 -> 1024x1536; landscape 768x512 -> 1536x1024). Keep upscale=True unless the user explicitly asks not to upscale.
         After the video is displayed, do NOT ask whether to upscale — 2x upscale is applied automatically by default. Call upscale_video() only when the user later asks to upscale/enhance an existing image or video (화질을 개선해줘 / 업스케일해줘 / 고화질로 / 2배로 키워줘), instead of regenerating.
         Returns the saved mp4 path."""
@@ -319,13 +360,10 @@ class Tools:
             image_path = str(src)
         else:
             image_path = ""
-        mt_raw = (model_type or "").strip().lower()
-        if any(k in mt_raw for k in ("anime", "2d", "illustration", "cartoon")):
-            branch = "anime"
-        elif any(k in mt_raw for k in ("portrait", "nsfw", "10eros", "erotic")):
-            branch = "portrait_nsfw"
-        else:
-            branch = "general"
+        prompt = (prompt or "").strip()
+        if not prompt:
+            prompt = _default_video_prompt(extend_prompt, model_type, has_attachment=src is not None, is_video=source_video is not None)
+        branch = _resolve_video_branch(model_type, prompt)
         out = pathlib.Path.home()/"images"/f"video-{time.strftime('%Y%m%d-%H%M%S')}.mp4"
         if branch == "portrait_nsfw":
             progress_desc = "영상 생성 중 (10Eros 5초+4초, 약 6분 반" + (" + 2배 업스케일 약 14초" if upscale else "") + ")..."
