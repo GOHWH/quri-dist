@@ -1,7 +1,7 @@
 """
 title: {{AI_NAME}}
-description: Smart Router Pipe v3 — 일상·비전·번역·도구/원격 작업은 큐리(QURI), 코딩·알고리즘·복잡한 로직·디버깅은 글리머(Glimmer 1.5)가 직접 최종 응답. 글리머 sticky TTL 180초(재질문 재스왑 0회), 제목·태그 등 백그라운드 생성 요청은 스왑 금지, 과거 턴 이미지 sanitize, 오류 시 QURI 폴백. [USER-INTENT-LOCK] tail 은 라우터 점수화 전에 제거(코딩 다음 턴 오라우팅 방지), 대형 비GUI 프롬프트·compaction 요약 전에는 Holo2 선제 /unload. QURI 경로에서는 기존 도구 14개와 시스템 프롬프트를 그대로 사용한다. v3.1.3: 백그라운드 __task__(제목·태그)는 공유 GPU 락(.image-edit.lock) 점유 중이거나 로드된 모델이 없으면 스킵해 mflux 도중 QURI 자동 재로드를 막는다. v3.1.4: Open WebUI <attached_files> 메타데이터(UUID 포함)를 라우팅 점수화 전에 제거하고, 영상 첨부·"영상이 이어지게 만들어줘" 같은 영상 작업은 QURI로 보낸다. v3.2.0: 수학·논리 퍼즐·과학/통계·계약 충돌 분석·시스템 설계/트러블슈팅·다중 제약 최적화(score_deep_reasoning, math_routing 기본 True)도 Glimmer로 보낸다. Glimmer 응답은 thinking_budget(추론 상한)을 싣고, SSE 래퍼로 finish_reason(length 포함)을 그대로 전달하며, content가 없으면 300초 중단/폴백 또는 EMPTY_NOTICE로 안내한다. Glimmer temperature 1.0, max_tokens 상한 6144(thinking 4096 + 답변 2048). v3.2.1: QURI 경로도 max_tokens에 맞춰 thinking_budget을 동적으로 줄이고 답변 몫을 예약한다. v3.2.2: 영문 수학 문장제 신호(probability·percent·ratio 등, 강한 질문/숫자 2개 이상과 결합 시)도 Glimmer로 보낸다. v3.2.3: 3차 벤치(370/480, 잘림 58) 후 QURI thinking만 v3.2.1 규칙으로 롤백(reserve=min(max(max_tokens//4,128),1024), budget=min(4096,max_tokens-reserve), budget<384이면 OFF, 답 먼저 지시 제거), 영문 수학 신호는 유지. max_tokens 자체는 늘리지 않는다. v3.2.4: Glimmer 답변 예약 축소(reserve=max(32,max_tokens//4), budget=min(4096,max_tokens-reserve), 128=생각96+답32·512=생각384, 큰 상한은 기존 4096 유지)로 작은 max_tokens 수학 문항의 thinking 몫을 늘린다. QURI 경로·영문 수학 신호 무변경. v3.2.5: Glimmer 작은 구간(max_tokens<=128) 답변 예약 16으로 축소(128=생각112+답16), 그 외 구간은 기존 reserve=max(32,max_tokens//4) 유지(512=생각384). QURI 경로·영문 수학 신호 무변경. v3.2.6: Glimmer 작은 구간 답변 예약 24로 조정(128=생각104+답24), 그 외 구간 기존 공식 유지. v3.2.7: Glimmer 작은 구간 답변 예약 20으로 조정(128=생각108+답20), 그 외 구간 기존 공식 유지. v3.2.8: Glimmer 작은 구간 답변 예약 32로 복원(128=생각96+답32), 그 외 구간 기존 공식 유지.
-version: 3.2.8
+description: Smart Router Pipe v3 — 일상·비전·번역·도구/원격 작업은 큐리(QURI), 코딩·알고리즘·복잡한 로직·디버깅은 글리머(Glimmer 1.5)가 직접 최종 응답. 글리머 sticky TTL 180초(재질문 재스왑 0회), 제목·태그 등 백그라운드 생성 요청은 스왑 금지, 과거 턴 이미지 sanitize, 오류 시 QURI 폴백. [USER-INTENT-LOCK] tail 은 라우터 점수화 전에 제거(코딩 다음 턴 오라우팅 방지), 대형 비GUI 프롬프트·compaction 요약 전에는 Holo2 선제 /unload. QURI 경로에서는 기존 도구 14개와 시스템 프롬프트를 그대로 사용한다. v3.1.3: 백그라운드 __task__(제목·태그)는 공유 GPU 락(.image-edit.lock) 점유 중이거나 로드된 모델이 없으면 스킵해 mflux 도중 QURI 자동 재로드를 막는다. v3.1.4: Open WebUI <attached_files> 메타데이터(UUID 포함)를 라우팅 점수화 전에 제거하고, 영상 첨부·"영상이 이어지게 만들어줘" 같은 영상 작업은 QURI로 보낸다. v3.2.0: 수학·논리 퍼즐·과학/통계·계약 충돌 분석·시스템 설계/트러블슈팅·다중 제약 최적화(score_deep_reasoning, math_routing 기본 True)도 Glimmer로 보낸다. Glimmer 응답은 thinking_budget(추론 상한)을 싣고, SSE 래퍼로 finish_reason(length 포함)을 그대로 전달하며, content가 없으면 300초 중단/폴백 또는 EMPTY_NOTICE로 안내한다. Glimmer temperature 1.0, max_tokens 상한 6144(thinking 4096 + 답변 2048). v3.2.1: QURI 경로도 max_tokens에 맞춰 thinking_budget을 동적으로 줄이고 답변 몫을 예약한다. v3.2.2: 영문 수학 문장제 신호(probability·percent·ratio 등, 강한 질문/숫자 2개 이상과 결합 시)도 Glimmer로 보낸다. v3.2.3: 3차 벤치(370/480, 잘림 58) 후 QURI thinking만 v3.2.1 규칙으로 롤백(reserve=min(max(max_tokens//4,128),1024), budget=min(4096,max_tokens-reserve), budget<384이면 OFF, 답 먼저 지시 제거), 영문 수학 신호는 유지. max_tokens 자체는 늘리지 않는다. v3.2.4: Glimmer 답변 예약 축소(reserve=max(32,max_tokens//4), budget=min(4096,max_tokens-reserve), 128=생각96+답32·512=생각384, 큰 상한은 기존 4096 유지)로 작은 max_tokens 수학 문항의 thinking 몫을 늘린다. QURI 경로·영문 수학 신호 무변경. v3.2.5: Glimmer 작은 구간(max_tokens<=128) 답변 예약 16으로 축소(128=생각112+답16), 그 외 구간은 기존 reserve=max(32,max_tokens//4) 유지(512=생각384). QURI 경로·영문 수학 신호 무변경. v3.2.6: Glimmer 작은 구간 답변 예약 24로 조정(128=생각104+답24), 그 외 구간 기존 공식 유지. v3.2.7: Glimmer 작은 구간 답변 예약 20으로 조정(128=생각108+답20), 그 외 구간 기존 공식 유지. v3.2.8: Glimmer 작은 구간 답변 예약 32로 복원(128=생각96+답32), 그 외 구간 기존 공식 유지. v3.2.10: v3.2.9 한중일 객관식 Glimmer 라우팅(cjk_mc_heuristic) 롤백 — 한중일 객관식도 기존 경로(QURI) 유지. 프록시의 max_tokens/has_tools 전달은 유지.
+version: 3.2.10
 """
 
 from __future__ import annotations
@@ -775,6 +775,9 @@ def is_real_tool_continuation(messages: Any, hidden_call_ids: Optional[set] = No
     return False
 
 
+
+
+
 def select_target_safe(
     messages: Any,
     *,
@@ -784,6 +787,8 @@ def select_target_safe(
     threshold: int = 2,
     hidden_call_ids: Optional[set] = None,
     math_routing: bool = False,
+    max_tokens=None,
+    has_tools: bool = False,
 ) -> dict:
     """결정론적 라우팅 (0.1ms). 반환: {'target','reason','score'}"""
     loaded = list(loaded_models or [])
@@ -1229,6 +1234,8 @@ class Pipe:
             threshold=int(getattr(self.valves, "score_threshold", 2) or 2),
             hidden_call_ids=hidden_call_ids,
             math_routing=bool(getattr(self.valves, "math_routing", True)),
+            max_tokens=body.get("max_tokens") if body.get("max_tokens") is not None else body.get("max_completion_tokens"),
+            has_tools=bool(body.get("tools")),
         )
         target = decision["target"]
         reason = decision["reason"]

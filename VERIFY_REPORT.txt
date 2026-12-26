@@ -137,4 +137,20 @@
   - 문서: CHANGELOG.md 1줄 추가 · VERIFY_REPORT.txt [15] · SHA256SUMS.txt 재생성(68줄 · scripts/verify.sh·templates/system_prompt.template.md 2줄 갱신).
   - 검증(최종 상태): secret_and_privacy_scan.sh PASS 0 hits(files_scanned=72 · forbidden_literals=25) · sha256sum -c SHA256SUMS.txt 68/68 OK · verify.sh --pack-only PASS=125 WARN=0 FAIL=0 · bash -n scripts/verify.sh OK.
   - 미실시: 클린 macOS 실기에서 Open WebUI 실동작 확인·격리 모의 설치는 문구 1줄 변경이라 생략(정적 검증만).
+[16] 2026-12-26 스마트 라우터 v3.2.10 · 이미지 도구 긍정 범위 문구   PASS
+  - 원본(맥미니 라이브 읽기 전용 반출 · 라이브·oMLX·DB 무접촉):
+    · ~/owui_shared/smart_router_v3_pipe.py — 65,507자 · MD5 67814d252577fc29d3592de17e14ba0c (v3.2.10 · DB function content와 동일)
+    · ~/owui_shared/quri_v3_proxy.py — 9,385자 · select_kwargs max_tokens/has_tools 추가분
+    · ~/owui_shared/_h2s2_tool_image_gen_qwen.py — 26,777자 · MD5 9bf80d2c8f17ac0a0bbad85aec31d971 (DB tool content와 동일)
+    · ~/owui_shared/_h2s2_tool_image_edit.py — 40,140자 · MD5 eb25cec59e0d25de53d98bbbfce9974d (DB tool content와 동일)
+    · DB model.params.system 두 행(smart_router_v3·Swift-Qwen4) — 7,003자 · MD5 92983c7b9807d380e5b264d49dbb56df (18:06 라이브 반영분)
+  - templates/smart_router_v3_pipe.py ← v3.2.10 (title: {{AI_NAME}} 유지 · 설명에 v3.2.10 추가 · select_target_safe max_tokens/has_tools + 호출부 전달 · 그 외 라이브와 동일)
+  - templates/quri_v3_proxy.py ← max_tokens(또는 max_completion_tokens)·has_tools select_kwargs 전달
+  - templates/image_gen_qwen.py · templates/image_edit.py: 'This rule is Qwen-only; never apply it to Z-Image. The' → 'Apply this expression when using this tool for adult/exposed prompts. The' (플레이스홀더 유지)
+  - templates/owui_seed.json: functions.smart_router_v3 manifest version 3.2.10·설명 갱신({{AI_NAME}} 유지) · tools edit_image/generate_image_qwen specs 문구를 긍정 범위로 교체
+  - scripts/verify.sh: 1c·DB 기대 버전 3.2.10 · 라우터 max_tokens/has_tools 토큰 · 프록시 "has_tools"/max_completion_tokens · 이미지 도구 템플릿·specs 새 문구 존재 + Qwen-only 부재 · DB 도구 문구 검사 추가
+  - 문서: README.md(버전 표기 v3.2.10 · 변경 이력 요약) · CHANGELOG.md · VERIFY_REPORT.txt [16] · SHA256SUMS.txt 재생성(68줄)
+  - 검증(최종 상태): secret_and_privacy_scan.sh PASS 0 hits(files_scanned=72 · forbidden_literals=25) · 수동 금지어 grep 0건 · sha256sum -c SHA256SUMS.txt 68/68 OK · verify.sh --pack-only PASS=125 WARN=0 FAIL=0 · bash -n scripts/verify.sh OK · 타르볼 추출본도 68/68·PASS=125·스캔 0 hits·diff 클린
+  - 타르볼: quri-dist-20261225.tar.gz 3,118,010 B · SHA-256 425cf7c20e7298c2bbca13ddec8e33a4bbd391cb7910d359ffe1e176a3293f71 · md5 816ed73773c751257a023b0692857eee · 70 files · 75 entries · root/wheel · mtime 2026-12-26 18:06 KST
+  - 미실시: 클린 macOS 실기 Open WebUI·oMLX 실동작 확인·격리 모의 설치는 문구·라우터 소규모 변경이라 생략(정적 검증만).
 ================================================================

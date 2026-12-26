@@ -196,6 +196,11 @@ async def chat_completions(request: Request):
         # math_routing은 라우터 v3.2.0부터 있다. 배포팩의 구버전 라우터와도 호환.
         if "math_routing" in inspect.signature(sr.select_target_safe).parameters:
             select_kwargs["math_routing"] = True
+        if "max_tokens" in inspect.signature(sr.select_target_safe).parameters:
+            select_kwargs["max_tokens"] = (body.get("max_tokens")
+                                           if body.get("max_tokens") is not None
+                                           else body.get("max_completion_tokens"))
+            select_kwargs["has_tools"] = bool(body.get("tools"))
         decision = sr.select_target_safe(messages, **select_kwargs)
         target = decision["target"]
         reason = decision["reason"]

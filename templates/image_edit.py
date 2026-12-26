@@ -664,7 +664,7 @@ class Tools:
         Also use this for follow-up transformation requests ('변환', '바꿔줘', '수정해줘')
         even when no new image is attached. Do not generate a new image for such requests.
         For adult requests always include 'medium natural breasts, tiny soft flat nipples, not erect, huge wide warm light rosy-peach areolae with blurred gradient edges fading into skin, one pair only on her breasts' (breasts medium natural; nipples tiny soft flat, not erect; areolae huge wide warm light rosy-peach with blurred gradient edges fading into skin, one pair only on her breasts).
-        This rule is Qwen-only; never apply it to Z-Image. The
+        Apply this expression when using this tool for adult/exposed prompts. The
         tool also enforces this in code.
         Face/skin rule: even in adult or climax/orgasm scenes, keep the face and skin
         tone natural; do not make the face flushed bright red or excessively blushing.

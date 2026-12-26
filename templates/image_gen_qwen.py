@@ -404,7 +404,7 @@ class Tools:
         Never describe breasts as big/large/round/perky (including 'big round boobs' variants); Qwen breast size is fixed at medium natural. Do not add these trigger
         words for non-adult requests.
         For adult requests preserve the subject's natural breast size and body proportions and include small soft flat nipples (not erect) with wide warm light rosy-peach or soft peach-pink areolae and softly blended natural edges, one pair only on her breasts (natural per-image variation is enforced in code).
-        This rule is Qwen-only; never apply it to Z-Image. The
+        Apply this expression when using this tool for adult/exposed prompts. The
         tool also enforces this in code.
         """
         home = Path.home()

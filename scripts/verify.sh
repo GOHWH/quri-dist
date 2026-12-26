@@ -155,8 +155,8 @@ else
   fail "oMLX 튜닝 템플릿 검증 실패"; cat /tmp/quri_omlx_tpl_check.txt
 fi
 
-# 1c) owui_seed.json · 라우터 v3.2.8 정합성 (표시명 {{AI_NAME}} 유지 · glimmer_router 레거시 비활성 · video_gen anime · 10Eros 네거티브)
-echo "-- 1c. owui_seed.json · 라우터 v3.2.8 정합성"
+# 1c) owui_seed.json · 라우터 v3.2.10 정합성 (표시명 {{AI_NAME}} 유지 · glimmer_router 레거시 비활성 · video_gen anime · 10Eros 네거티브)
+echo "-- 1c. owui_seed.json · 라우터 v3.2.10 정합성"
 if python3 - "$PACK_DIR" >/tmp/quri_seed_check.txt 2>&1 <<'PY'
 import json, os, sys
 pack = sys.argv[1]
@@ -166,7 +166,7 @@ sr = d["functions"]["smart_router_v3"]
 if sr.get("name") != "{{AI_NAME}}": errs.append("smart_router_v3 name=%r" % (sr.get("name"),))
 man = sr.get("meta", {}).get("manifest", {})
 if man.get("title") != "{{AI_NAME}}": errs.append("smart_router_v3 manifest.title=%r" % (man.get("title"),))
-if man.get("version") != "3.2.8": errs.append("smart_router_v3 manifest.version=%r" % (man.get("version"),))
+if man.get("version") != "3.2.10": errs.append("smart_router_v3 manifest.version=%r" % (man.get("version"),))
 if sr.get("meta", {}).get("description") != "Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B": errs.append("smart_router_v3 meta.description")
 md = d["models"]["smart_router_v3"]
 if md.get("name") != "{{AI_NAME}}": errs.append("model smart_router_v3 name=%r" % (md.get("name"),))
@@ -193,9 +193,13 @@ else:
     if "AUTO: if the prompt contains anime/2D/ANIMSTY/illustration/cartoon signals" not in _vgprops.get("model_type", {}).get("description", ""): errs.append("video_gen model_type auto-route note missing")
 rt = open(os.path.join(pack, "templates/smart_router_v3_pipe.py"), encoding="utf-8").read()
 if not rt.startswith('"""\ntitle: {{AI_NAME}}\n'): errs.append("router header title is not {{AI_NAME}}")
-if "\nversion: 3.2.8\n" not in rt[:4000]: errs.append("router version is not 3.2.8")
-for tok in ("GLIMMER_MAX_TOKENS_CAP", "GLIMMER_THINKING_BUDGET", "GLIMMER_ANSWER_RESERVE_MIN", "GLIMMER_ANSWER_RESERVE_SMALL_MAX", "_apply_quri_thinking_plan", "score_deep_reasoning", "strip_attached_files"):
+if "\nversion: 3.2.10\n" not in rt[:4000]: errs.append("router version is not 3.2.10")
+for tok in ("GLIMMER_MAX_TOKENS_CAP", "GLIMMER_THINKING_BUDGET", "GLIMMER_ANSWER_RESERVE_MIN", "GLIMMER_ANSWER_RESERVE_SMALL_MAX", "_apply_quri_thinking_plan", "score_deep_reasoning", "strip_attached_files", "max_tokens=None,", "has_tools: bool = False,"):
     if tok not in rt: errs.append("router missing " + tok)
+for _fn in ("image_gen_qwen.py", "image_edit.py"):
+    _it = open(os.path.join(pack, "templates", _fn), encoding="utf-8").read()
+    if "Apply this expression when using this tool for adult/exposed prompts" not in _it: errs.append(_fn + " missing positive adult-expression wording")
+    if "Qwen-only; never apply it to Z-Image" in _it: errs.append(_fn + " still has old Qwen-only wording")
 vt = open(os.path.join(pack, "templates/video_gen.py"), encoding="utf-8").read()
 for tok in ("_extract_last_frame", "_concat_videos", "-continued.mp4", "_ANIME_PROMPT_RE", "_resolve_video_branch", "_default_video_prompt", "Attached-character identity lock:"):
     if tok not in vt: errs.append("video_gen.py missing " + tok)
@@ -219,17 +223,21 @@ for tok in ("futanari", "hermaphrodite", "intersex", "penis on woman", "female w
     if tok not in lt: errs.append("run_ltx_10eros.sh missing negative: " + tok)
 px = open(os.path.join(pack, "templates/quri_v3_proxy.py"), encoding="utf-8").read()
 if 'MODEL_ID = "quri-v3"' not in px or '"8010"' not in px: errs.append("quri_v3_proxy.py model/port mismatch")
+if '"has_tools"' not in px or "max_completion_tokens" not in px: errs.append("quri_v3_proxy.py missing max_tokens/has_tools pass-through")
+if "Qwen-only" in _specs.get("edit_image", "") or "Qwen-only" in _specs.get("generate_image_qwen", ""): errs.append("image tool specs still have old Qwen-only wording")
+if "Apply this expression when using this tool for adult/exposed prompts" not in _specs.get("edit_image", ""): errs.append("edit_image specs missing positive wording")
+if "apply this expression when using this tool for adult/exposed prompts" not in _specs.get("generate_image_qwen", ""): errs.append("generate_image_qwen specs missing positive wording")
 pl = open(os.path.join(pack, "templates/com.quri.quri-v3-proxy.plist.template"), encoding="utf-8").read()
 if "{{QURI_SERVERS_DIR}}/quri-v3-proxy.out.log" not in pl or "com.quri.quri-v3-proxy" not in pl: errs.append("quri-v3-proxy plist template mismatch")
 if errs:
     for e in errs: print("ERROR:", e)
     sys.exit(1)
-print("OK seed: smart_router_v3 3.2.8 · {{AI_NAME}} · glimmer_router off · cua_image_window 1.6.3 · video_gen anime auto-detect/identity lock/빈 prompt 해제 · 10Eros 12 negatives · proxy · guides/specs")
+print("OK seed: smart_router_v3 3.2.10 · {{AI_NAME}} · glimmer_router off · cua_image_window 1.6.3 · video_gen anime auto-detect/identity lock/빈 prompt 해제 · 10Eros 12 negatives · proxy · guides/specs · 이미지 도구 긍정 범위 문구")
 PY
 then
-  ok "owui_seed.json · 라우터 v3.2.8 정합성 (표시명 {{AI_NAME}} · glimmer_router 비활성 · cua v1.6.3 · video_gen anime 자동감지/첨부 캐릭터 고정/빈 prompt 자동 확장 · 10Eros 네거티브 12 · 프록시 · guides 도구 설명)"
+  ok "owui_seed.json · 라우터 v3.2.10 정합성 (표시명 {{AI_NAME}} · glimmer_router 비활성 · cua v1.6.3 · video_gen anime 자동감지/첨부 캐릭터 고정/빈 prompt 자동 확장 · 10Eros 네거티브 12 · 프록시 max_tokens/has_tools · 이미지 도구 긍정 범위 문구 · guides 도구 설명)"
 else
-  fail "owui_seed.json · 라우터 v3.2.8 정합성 실패"; cat /tmp/quri_seed_check.txt
+  fail "owui_seed.json · 라우터 v3.2.10 정합성 실패"; cat /tmp/quri_seed_check.txt
 fi
 
 # 1d) 압축 시스템 프롬프트 · cua_image_window v1.6.3 · guides · droidpod_batch 정적 검증
@@ -487,15 +495,16 @@ for _tid, _tok in (("koharu_translate", "NO_TEXT_BLOCKS"), ("personal_search", "
     _tc = one("select content from tool where id=?", (_tid,)) or ""
     check(_tok in _tc, f"tool {_tid} content has {_tok}")
 check("1.0.3" in (one("select content from tool where id='koharu_translate'") or ""), "tool koharu_translate version 1.0.3")
-# smart_router_v3 v3.2.8 반영 확인
+# smart_router_v3 v3.2.10 반영 확인
 srv = one("select json_extract(meta,'$.manifest.version') from function where id='smart_router_v3'")
-check(srv == "3.2.8", f"function smart_router_v3 version={srv} (기대 3.2.8)")
+check(srv == "3.2.10", f"function smart_router_v3 version={srv} (기대 3.2.10)")
 srtxt = one("select content from function where id='smart_router_v3'") or ""
-check(all(x in srtxt for x in ('HOLO2_PREEMPT_TIMEOUT", "2.0"', "HOLO2_PREEMPT_TIMEOUT", "strip_intent_lock", "_try_acquire_task_gpu_lock", "TASK_GPU_LOCK_PATH", "GLIMMER_MAX_TOKENS_CAP", "GLIMMER_THINKING_BUDGET", "GLIMMER_ANSWER_RESERVE_MIN", "GLIMMER_ANSWER_RESERVE_SMALL_MAX", "_apply_quri_thinking_plan", "score_deep_reasoning", "finish_reason", "strip_attached_files")), "function smart_router_v3 has v3.2.8 features (Holo2 선제 /unload timeout=2.0 · strip_intent_lock · __task__ GPU 락 가드 · 깊은 추론 라우팅 · thinking_budget · Glimmer 작은 구간 답변 예약 32 · finish_reason · attached_files 제거)")
+check(all(x in srtxt for x in ('HOLO2_PREEMPT_TIMEOUT", "2.0"', "HOLO2_PREEMPT_TIMEOUT", "strip_intent_lock", "_try_acquire_task_gpu_lock", "TASK_GPU_LOCK_PATH", "GLIMMER_MAX_TOKENS_CAP", "GLIMMER_THINKING_BUDGET", "GLIMMER_ANSWER_RESERVE_MIN", "GLIMMER_ANSWER_RESERVE_SMALL_MAX", "_apply_quri_thinking_plan", "score_deep_reasoning", "finish_reason", "strip_attached_files", "max_tokens=None,", "has_tools: bool = False,")), "function smart_router_v3 has v3.2.10 features (Holo2 선제 /unload timeout=2.0 · strip_intent_lock · __task__ GPU 락 가드 · 깊은 추론 라우팅 · thinking_budget · Glimmer 작은 구간 답변 예약 32 · finish_reason · attached_files 제거 · max_tokens/has_tools 라우터 전달)")
 # image_edit / image_gen_qwen 언로드 수정
 for _tid in ("image_edit", "image_gen_qwen"):
     _tt = one("select content from tool where id=?", (_tid,)) or ""
     check(all(x in _tt for x in ("_omlx_headers", "_extract_loaded_models", "_fetch_omlx_status", "_is_omlx_empty", "_post_unload")), f"tool {_tid} has oMLX unload fix (loaded_models SSOT · fail-closed)")
+    check("Apply this expression when using this tool for adult/exposed prompts" in _tt and "Qwen-only" not in _tt, f"tool {_tid} adult-expression wording = positive scope (구 Qwen-only 문구 제거)")
 for tid, want in (("ask_glimmer", 1250), ("find_ui_coord", 1209)):
     spc = one("select length(specs) from tool where id=?", (tid,))
     check(spc == want, f"tool {tid} compressed schema specs={spc} (기대 {want})")
