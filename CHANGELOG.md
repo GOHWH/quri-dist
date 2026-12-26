@@ -252,7 +252,8 @@
 - **`generate_video`(`templates/video_gen.py`) 업로드 영상 이어붙이기 + 프롬프트 강화** — `__files__`/`__metadata__` 첨부 자동 해석 · 첨부 영상은 ffmpeg 마지막 프레임 추출(`~/images/continue-inputs/`) → 연속 영상 생성 → 원본+연속분을 정규화 concat 해 `*-continued.mp4` 하나로 반환(연속분 단독 파일도 보존 · 가로 원본은 `768×512` 생성). `10Eros`(portrait_nsfw) · `anime` 전용 프롬프트 구체화 규칙 추가(`general` 미적용 · `anime` enum · 9초 단발 217f). `owui_seed.json` 의 `generate_video` specs 동기화.
 - **`run_ltx_10eros.sh` 해부학·성별 혼선 방지 네거티브 12개 추가** — `futanari · hermaphrodite · intersex · penis on woman · female with penis · mixed genitalia · fused bodies · bad anatomy · deformed genitalia · extra limbs · extra hands · extra legs`.
 - **`install.sh` · `verify.sh` 연결** — 렌더 대상 4개 추가(프록시 · plist · 벤치 저장 스크립트 · `.command` 755) · `verify.sh` 필수 파일 · `-- 1c` 시드/라우터 정합성 검증(라우터 버전 3.2.3 · 표시명 `{{AI_NAME}}` · `glimmer_router` 비활성 · `video_gen` anime · 10Eros 네거티브 · 프록시) · DB 함수 검증(활성 2/3: `smart_router_v3` · `cua_image_window`, `glimmer_router` 레거시 비활성).
-- 검증: `secret_and_privacy_scan.sh` **0 hits** · `SHA256SUMS.txt` 일치 · `verify.sh --pack-only` **ALL PASS** · `bash -n` OK · `install.sh --dry-run`(temp HOME) OK.
+- 검증: `secret_and_privacy_scan.sh` **0 hits**(files_scanned=67 · forbidden_literals=25) · `SHA256SUMS.txt` **58/58** · `verify.sh --pack-only` **PASS=118 WARN=0 FAIL=0** · `bash -n` 13/13 · `py_compile` 31/31 · `install.sh --dry-run`(temp HOME) rc=0(렌더 44개 OK) · 격리 모의 설치 4종(`--extras none` / `image_gen,video_gen` / `all` / `1,4`) install rc=0 · verify **PASS=177 WARN=2 FAIL=0**(샌드박스 경고 2: oMLX settings.json 없음 · 모델 프리셋 누락).
+- 파일 수 65개, 압축(`quri-dist-20261225.tar.gz`) 3,103,423 B, SHA-256 `bcf0eb366f13211c402a99dadab3cb4d6cb4a3d57ab97867c8bc548d0a459d92` (tar 소유자 `root/wheel` · Release `v2026.12.25` 첨부 교체).
 
 ---
 
