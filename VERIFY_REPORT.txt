@@ -129,4 +129,12 @@
   - 검증(최종 상태): secret_and_privacy_scan.sh PASS 0 hits(files_scanned=72 · forbidden_literals=25) · 수동 금지어 grep 0건 · sha256sum -c SHA256SUMS.txt 68/68 OK · verify.sh --pack-only PASS=125 WARN=0 FAIL=0 · bash -n 13/13 · py_compile 32/32 · 동작 스모크(_resolve_video_branch 7케이스 · _default_video_prompt 4분기 · reserve plan 128/512/6144) PASS.
   - 격리 모의 설치 4종(--extras none / image_gen,video_gen / all / 1,4): install rc=0 · verify PASS=190 WARN=2 FAIL=0(샌드박스 oMLX settings.json 없음 · 모델 프리셋 누락 경고뿐) · DB smart_router_v3 manifest 3.2.8 · 렌더 라우터 title=모모·version 3.2.8 · 렌더 video_gen 플레이스홀더 잔존 0(AI_SSD_DIR·IMAGE_BASE_URL 치환 확인).
   - 미실시: 클린 macOS 실기에서 Open WebUI·oMLX 실동작 확인은 샌드박스에서 수행하지 않음(정적·모의 검증만).
+[15] 2026-12-26 시스템 프롬프트 이미지 라우팅 문구 통일 ("서브" 트리거)   PASS
+  - 원본: 맥미니 라이브 Open WebUI DB(model.params.system · 읽기 전용 mode=ro)의 두 프롬프트가 완전 일치 — Swift-Qwen4-35B-A3B-Heretic-Multilingual-Fix-MLX-Splash-4bit · smart_router_v3 (각 7,028자 · MD5 e705b3d01af7a5825bc284d3be7d557e · SHA-256 c784783b4d33dab466fcbeb1fa6f3376b5e97051d3c997a0872faf67772dd1f9). 라이브·oMLX·DB 무접촉(읽기 전용 조회만).
+  - 변경 문장(1줄): `- 이미지 생성 기본 Z-Image(image_gen), Qwen 명시 시에만 image_gen_qwen, 수정 image_edit, 표시 image_show, 영상 generate_video.` → `... "서브" 명시 시에만 image_gen_qwen, ...` (치환 전후 글자 수 동일 — 템플릿 6,208자 · 12,391 B 유지).
+  - templates/system_prompt.template.md ← 라이브 문장과 동일하게 반영(플레이스홀더 {{PERMISSION_SECTION}}·{{AI_NAME}}·{{USER_NAME}}·{{USER_ADDRESS}} · 2단계 구조 유지).
+  - scripts/verify.sh: 1d 시스템 프롬프트 검증에 '"서브" 명시 시에만 `image_gen_qwen`' 토큰 존재 + 구 문구 'Qwen 명시 시에만' 부재 검사 추가.
+  - 문서: CHANGELOG.md 1줄 추가 · VERIFY_REPORT.txt [15] · SHA256SUMS.txt 재생성(68줄 · scripts/verify.sh·templates/system_prompt.template.md 2줄 갱신).
+  - 검증(최종 상태): secret_and_privacy_scan.sh PASS 0 hits(files_scanned=72 · forbidden_literals=25) · sha256sum -c SHA256SUMS.txt 68/68 OK · verify.sh --pack-only PASS=125 WARN=0 FAIL=0 · bash -n scripts/verify.sh OK.
+  - 미실시: 클린 macOS 실기에서 Open WebUI 실동작 확인·격리 모의 설치는 문구 1줄 변경이라 생략(정적 검증만).
 ================================================================

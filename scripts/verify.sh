@@ -250,6 +250,8 @@ for tok in ("{{PERMISSION_SECTION}}", "{{AI_NAME}}", "{{USER_NAME}}", "{{USER_AD
 if "{{PERMISSION_TIER_SECTION}}" in sp: errs.append("system_prompt has tier placeholder (2단계 구조 아님)")
 for tok in ("# 2. 권한·보안", "# 4. 도구 선택", "이전에 만든·보낸 영상을 언급하면", "~/qwen-workspace/guides/", "image_show(local_path=...)", "이번 채팅에서 {{USER_NAME}}이 수신자와 전문을 둘 다 직접 적은 전송"):
     if tok not in sp: errs.append("system_prompt missing: " + tok)
+if '\"서브\" 명시 시에만 `image_gen_qwen`' not in sp: errs.append("system_prompt missing: 서브 image_gen_qwen trigger")
+if "Qwen 명시 시에만" in sp: errs.append("system_prompt has old Qwen trigger wording")
 for bad in personal_words:
     if bad in sp: errs.append("system_prompt personal name: " + bad[:1] + "***")
 cu = open(os.path.join(pack, "templates/cua_image_window_filter.py"), encoding="utf-8").read()

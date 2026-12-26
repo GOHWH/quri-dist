@@ -291,6 +291,10 @@
 - 원본: 맥미니 라이브 `smart_router_v3_pipe.py`(65,164자 · SHA-256 `d9cc67d1…18de5103b`) · `_h2s2_tool_video_gen.py`(45,074자 · MD5 `26ce7f39…3d0f2`) 읽기 전용 반출 대조(맥미니 라이브·oMLX·DB 무접촉).
 - 파일 수 70개(스크린샷 5 포함), 압축(`quri-dist-20261225.tar.gz`) 3,116,581 B, SHA-256 `0bd6420ee57b457c67081d43348b92f5b2de493d86581fb07eda5de4ef55ab90` (tar 소유자 `root/wheel` · Release `v2026.12.25` 첨부 교체).
 
+### 배포팩 7판 개편 — 시스템 프롬프트 '서브' 트리거 문구 통일 (2026-12-26 13:45)
+- **시스템 프롬프트 이미지 생성 라우팅 문구 통일** (`templates/system_prompt.template.md`): `Qwen 명시 시에만 image_gen_qwen` → `"서브" 명시 시에만 image_gen_qwen` — 맥미니 라이브의 큐리 본체(Swift-Qwen4) · `smart_router_v3` 두 프롬프트(7,028자 · MD5 `e705b3d01af7a5825bc284d3be7d557e`)와 일치 · 글자 수 변화 없음(6,208자) · `scripts/verify.sh` 1d 에 새 문구 존재·구 문구 부재 검사 추가.
+- 파일 수 70개(스크린샷 5 포함), 압축(`quri-dist-20261225.tar.gz`) 3,117,191 B, SHA-256 `26619d1e8953c7b4409d15c3d58ec5cdf5faa2a52e8ae47b0f70ba18c5be7fa0` (tar 소유자 `root/wheel` · Release `v2026.12.25` 첨부 교체).
+
 ---
 
 ## 버전 요약
@@ -303,4 +307,4 @@
 | `koharu_translate` 도구 | v1.0.0 → v1.0.1 → v1.0.2 → **v1.0.3** |
 | `personal_search` 도구 | v1.0.0 → **v1.1.0** |
 | 메모리 가드 | 3계층(pinned_rules Tier1 + 스냅샷 Tier2 + 해시 가드) |
-| 배포팩(`quri-dist`) | 초판 → `설치시작.command` → 14/14 완전체 → v1.5.3 → v3.1.2/3.1.3 → 6판 → 7판(2026-12-25) → **7판 개편(2단계 설정: 기본 코어 10 + 선택 확장 6)** → 모델 다운로드 보조 메뉴·install.sh 연동 → qwen-omni-q8 자동 조립·공개 HF LoRA 3종 자동 다운로드 → oMLX 순수 튜닝 템플릿 안전 병합 → 2배 업스케일 적용 범위 문서화 → 모델 표시명 `{{AI_NAME}}`(v3 접미사 제거) → 라우터 v3.2.3 · 프록시 · 벤치 저장 · 영상 이어붙이기 → 하네스 v1.6.3 · 압축 프롬프트 · guides 4종 · droidpod_batch · image_show 비전 입력 → 스마트 라우터 v3.2.8 · 최신 video_gen(anime 자동 감지 · 빈 prompt 자동 확장 · 첨부 캐릭터 특징 고정) |
+| 배포팩(`quri-dist`) | 초판 → `설치시작.command` → 14/14 완전체 → v1.5.3 → v3.1.2/3.1.3 → 6판 → 7판(2026-12-25) → **7판 개편(2단계 설정: 기본 코어 10 + 선택 확장 6)** → 모델 다운로드 보조 메뉴·install.sh 연동 → qwen-omni-q8 자동 조립·공개 HF LoRA 3종 자동 다운로드 → oMLX 순수 튜닝 템플릿 안전 병합 → 2배 업스케일 적용 범위 문서화 → 모델 표시명 `{{AI_NAME}}`(v3 접미사 제거) → 라우터 v3.2.3 · 프록시 · 벤치 저장 · 영상 이어붙이기 → 하네스 v1.6.3 · 압축 프롬프트 · guides 4종 · droidpod_batch · image_show 비전 입력 → 스마트 라우터 v3.2.8 · 최신 video_gen(anime 자동 감지 · 빈 prompt 자동 확장 · 첨부 캐릭터 특징 고정) → 시스템 프롬프트 이미지 트리거 문구 `"서브"` 통일 |
