@@ -1,5 +1,5 @@
 """
-title: {{AI_NAME}} v3
+title: {{AI_NAME}}
 description: Smart Router Pipe v3 — 일상·비전·번역·도구/원격 작업은 큐리(QURI), 코딩·알고리즘·복잡한 로직·디버깅은 글리머(Glimmer 1.5)가 직접 최종 응답. 글리머 sticky TTL 180초(재질문 재스왑 0회), 제목·태그 등 백그라운드 생성 요청은 스왑 금지, 과거 턴 이미지 sanitize, 오류 시 QURI 폴백. [USER-INTENT-LOCK] tail 은 라우터 점수화 전에 제거(코딩 다음 턴 오라우팅 방지), 대형 비GUI 프롬프트·compaction 요약 전에는 Holo2 선제 /unload. QURI 경로에서는 기존 도구 14개와 시스템 프롬프트를 그대로 사용한다. v3.1.3: 백그라운드 __task__(제목·태그)는 공유 GPU 락(.image-edit.lock) 점유 중이거나 로드된 모델이 없으면 스킵해 mflux 도중 QURI 자동 재로드를 막는다.
 version: 3.1.3
 """

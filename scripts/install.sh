@@ -16,7 +16,7 @@
 #      (기존 파일은 .bak-날짜 백업 · 튜닝 키만 반영 · 인증/모델 경로/MCP 경로/서버 별칭은 보존.
 #       settings.json 이 없으면 새로 만들지 않고 첫 실행 마법사 뒤 재실행 안내 · model_settings.json 만 템플릿 생성)
 #   5) scripts/register_owui.py --apply (클린 시드 등록; 개인 DB 복제 없음)
-#      모델 드롭다운에는 {{AI_NAME}} v3(smart_router_v3) 1개만 표시 — 나머지 모델 행
+#      모델 드롭다운에는 {{AI_NAME}}(smart_router_v3) 1개만 표시 — 나머지 모델 행
 #      (Swift-Qwen4·Muse-Glimmer·Holo2-4B-4bit 등)은 삭제하지 않고 is_active=0 + meta.hidden=true 로 숨김
 #   6) scripts/verify.sh (설치 후 헬스 체크)
 #
@@ -694,7 +694,7 @@ fi
 echo "  로컬 서버: server:cua-driver · server:qwen-local-tools → http://127.0.0.1:$MCPO_PORT/{cua-driver,qwen-local-tools}"
 echo "             API 키: $SECRET_FILE 의 MCPO_API_KEY (자동 랜덤 생성 · chmod 600)"
 echo "  프리셋: $MODEL_PRESET · 모델 루트: ${MODEL_DIRS_ARR[*]}"
-echo "  모델 목록: 표시 1종({{AI_NAME}} v3 = smart_router_v3) · 숨김 $(python3 -c "import json;d=json.load(open('$TEMPLATES_DIR/owui_seed.json'));print(sum(1 for v in d.get('models',{}).values() if int(v.get('is_active',1))==0))")행 (is_active=0 + meta.hidden=true · 행 삭제 없음)"
+echo "  모델 목록: 표시 1종($AI_NAME = smart_router_v3) · 숨김 $(python3 -c "import json;d=json.load(open('$TEMPLATES_DIR/owui_seed.json'));print(sum(1 for v in d.get('models',{}).values() if int(v.get('is_active',1))==0))")행 (is_active=0 + meta.hidden=true · 행 삭제 없음)"
 echo "  포트: Open WebUI=$OWUI_PORT oMLX=$OMLX_PORT Holo2=$HOLO2_PORT mcpo=$MCPO_PORT image=$IMAGE_PORT status=$STATUS_PORT"
 echo "  헬퍼: ~/images/unload_omlx_all.sh (755 · LTX 스크립트가 호출하는 oMLX 전체 언로드 · 실패 시 LTX 중단)"
 echo "  oMLX 튜닝: templates/omlx/ (settings.template.json · model_settings.template.json) → 기존 ~/.omlx 설정은 백업 후 튜닝 키만 병합 (인증·모델 경로·MCP 경로·서버 별칭 보존)"
@@ -867,11 +867,11 @@ if [[ "$MODE" == "apply" ]]; then
   REG_RC=$?
   set -e
   if [[ "$REG_RC" -ne 0 ]]; then echo "  WARN: register_owui.py 가 완료되지 않았습니다(위 메시지 확인)."; fi
-  echo "  모델 드롭다운: {{AI_NAME}} v3 1개만 표시 (나머지 모델은 is_active=0 + meta.hidden=true 로 숨김 · 삭제 없음)"
+  echo "  모델 드롭다운: $AI_NAME 1개만 표시 (나머지 모델은 is_active=0 + meta.hidden=true 로 숨김 · 삭제 없음)"
 else
   # DRY-RUN: 렌더 결과가 임시 폴더에 있으므로 --home/$TMP 로 안내하지 않고, 실제 홈 기준 예정만 보여준다.
   echo "  (DRY-RUN) 적용 시 실행: python3 scripts/register_owui.py --apply --extras ${EXTRAS_CSV:-none}"
-  echo "  (DRY-RUN) 등록 대상: 함수 3종, 내장 도구 14종(기본 코어 8 + 선택 확장 ${EXTRAS_COUNT}), 로컬 MCP 서버 2종(기본 코어 · 활성), 모델 표시 1종({{AI_NAME}} v3) + 숨김 $(python3 -c "import json;d=json.load(open('$TEMPLATES_DIR/owui_seed.json'));print(sum(1 for v in d.get('models',{}).values() if int(v.get('is_active',1))==0))")행, 설정 $(python3 -c "import json;print(len(json.load(open('$TEMPLATES_DIR/owui_seed.json'))['config']))")개"
+  echo "  (DRY-RUN) 등록 대상: 함수 3종, 내장 도구 14종(기본 코어 8 + 선택 확장 ${EXTRAS_COUNT}), 로컬 MCP 서버 2종(기본 코어 · 활성), 모델 표시 1종($AI_NAME) + 숨김 $(python3 -c "import json;d=json.load(open('$TEMPLATES_DIR/owui_seed.json'));print(sum(1 for v in d.get('models',{}).values() if int(v.get('is_active',1))==0))")행, 설정 $(python3 -c "import json;print(len(json.load(open('$TEMPLATES_DIR/owui_seed.json'))['config']))")개"
 fi
 
 # ---------- verify.sh ----------

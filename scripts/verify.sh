@@ -5,7 +5,7 @@
 #   bash scripts/verify.sh              # 팩 + 설치된 파일 + 라이브 서비스 + DB 검증
 #   bash scripts/verify.sh --pack-only  # 팩 자체만 검증 (설치/서비스 확인 생략)
 #
-# 기준 도구: 내장 14개 + 로컬 MCP 서버 2개 = 16개 / 함수 3개 / 모델 표시 1개({{AI_NAME}} v3) + 숨김 14행 (외부 PC 원격 제어 도구 제외)
+# 기준 도구: 내장 14개 + 로컬 MCP 서버 2개 = 16개 / 함수 3개 / 모델 표시 1개({{AI_NAME}}) + 숨김 14행 (외부 PC 원격 제어 도구 제외)
 # 2단계 설정: 1단계 기본 코어 10개(전부 ON) + 2단계 선택 확장 6개(개별 선택 · 기본 OFF · install.env 의 EXTRAS)
 set -uo pipefail
 
@@ -404,7 +404,7 @@ for m in ["smart_router_v3", "Swift-Qwen4-35B-A3B-Heretic-Multilingual-Fix-MLX-S
     bad_ids = [t for t in tids if "windows" in t.lower()]
     check(len(tids) == exp_toolids and not bad_ids, f"model {m} toolIds {len(tids)}/16 (기본 코어 10 + 선택 확장 {len(extras)} 기대 {exp_toolids}, 외부PC원격={len(bad_ids)})")
 
-# 모델 숨김 상태: 드롭다운에는 {{AI_NAME}} v3(smart_router_v3) 1개만 (나머지는 삭제 없이 is_active=0 + meta.hidden=true)
+# 모델 숨김 상태: 드롭다운에는 {{AI_NAME}}(smart_router_v3) 1개만 (나머지는 삭제 없이 is_active=0 + meta.hidden=true)
 HIDDEN_MODELS = [
     "Swift-Qwen4-35B-A3B-Heretic-Multilingual-Fix-MLX-Splash-4bit",
     "Muse-Glimmer-1.5-30B-Uncensored-MLX-4bit",
@@ -505,6 +505,6 @@ PY
 fi
 
 echo
-echo "도구 카운트 기준: 내장 14 / 로컬 서버 2 / 함수 3 / 도구 16개 (외부 PC 원격 제어 도구 제외) · 모델 표시 1({{AI_NAME}} v3) + 숨김 14 · 2단계 설정(기본 코어 10 + 선택 확장 ${EXTRAS:-none})"
+echo "도구 카운트 기준: 내장 14 / 로컬 서버 2 / 함수 3 / 도구 16개 (외부 PC 원격 제어 도구 제외) · 모델 표시 1({{AI_NAME}}) + 숨김 14 · 2단계 설정(기본 코어 10 + 선택 확장 ${EXTRAS:-none})"
 echo "리포트: PASS=$PASS WARN=$WARN FAIL=$FAIL"
 [[ "$FAIL" -eq 0 ]]

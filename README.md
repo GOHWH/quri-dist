@@ -6,7 +6,7 @@ Apple Silicon Mac(32GB)에서 로컬 AI 비서 **Quri(큐리)** 스택을 새로
 | 한눈에 보기 | |
 |---|---|
 | 대상 | macOS (Apple Silicon · arm64 · 32GB 이상) |
-| 표시 모델 | `{{AI_NAME}} v3` — 고정 설명 줄 `Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B` |
+| 표시 모델 | `{{AI_NAME}}` — 고정 설명 줄 `Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B` |
 | 도구 구성 | 1단계 기본 코어 10개(설치 시 ON) + 2단계 선택 확장 6개(체크리스트, 기본 OFF) = 16개 |
 | 최신 버전 | `v2026.12.25` (7판 개편 · oMLX 0.8.9 안내) · [CHANGELOG.md](CHANGELOG.md) |
 | 모델 다운로드 | 미포함 — [MODELS_GUIDE.md](MODELS_GUIDE.md) · `설치시작.command` 5번 메뉴 보조 |
@@ -233,7 +233,7 @@ quri-dist-20261225/
 2. `templates/` 치환 → `~/owui_shared/`(내장 도구 14 + 함수/브리지), `~/qwen-workspace/`(필터·영상 스크립트), `~/images/unload_omlx_all.sh`(755 · oMLX 언로드 헬퍼), `~/upscalers/`(업스케일 파이썬), `~/.quri/servers/`(mcpo 설정·실행 스크립트·`qwen_local_tools.py`), `~/.quri/`(프롬프트·시드) (기존 파일은 `.bak-날짜` 백업)
 3. oMLX 권장 튜닝 템플릿(`templates/omlx/`) 병합: 기존 `~/.omlx/settings.json`·`model_settings.json` 은 `.bak-날짜` 백업 후 **튜닝 키만** 반영합니다(인증 키 · `model_dir(s)` · `mcp.config_path` · `server_aliases` · `cors_origins` · TLS·로그 경로 · 토큰 등 보존). `model_settings.json` 이 없으면 템플릿으로 생성하고, `settings.json` 이 아직 없으면 oMLX 첫 실행 마법사(모델 폴더·포트·API 키)를 위해 **새로 만들지 않고** `~/.quri/omlx/settings.template.json` 에 보관한 뒤 첫 실행 후 재실행 안내를 출력합니다.
 4. 모델 폴더 심링크: `~/models/<모델명>` → 지정한 실제 폴더
-5. `scripts/register_owui.py --apply --extras <LIST>`: SQLite 일관 백업 → `integrity_check` → 함수 3 · 내장 도구 14 · 로컬 서버 연결 2 · 모델 표시 1(`{{AI_NAME}} v3` = `smart_router_v3`, 고정 설명 줄 `Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B`) + 숨김 14행 · 설정 upsert · 관리자 `user.settings` 의 `ui.collapseIntermediateSteps=true` 병합 (기본 코어 10개 활성 + 선택 확장 ON/OFF 반영)
+5. `scripts/register_owui.py --apply --extras <LIST>`: SQLite 일관 백업 → `integrity_check` → 함수 3 · 내장 도구 14 · 로컬 서버 연결 2 · 모델 표시 1(`{{AI_NAME}}` = `smart_router_v3`, 고정 설명 줄 `Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B`) + 숨김 14행 · 설정 upsert · 관리자 `user.settings` 의 `ui.collapseIntermediateSteps=true` 병합 (기본 코어 10개 활성 + 선택 확장 ON/OFF 반영)
 6. `scripts/verify.sh`: 렌더·포트·서비스·DB 카운트·모델 검증
 
 </details>
@@ -265,9 +265,9 @@ quri-dist-20261225/
 - **영상·업스케일**: `video_gen` 은 `~/qwen-workspace/run_ltx_25.sh`·`run_ltx_10eros.sh` 를 호출하고, 두 스크립트는 공통 헬퍼 `~/images/unload_omlx_all.sh`(755 · 실패 시 LTX 중단)와 `~/ltx-2-mlx-venv/bin/ltx-2-mlx`, `~/upscalers/spandrel-venv/bin/python`(업스케일러)을 사용합니다. 해당 venv와 업스케일 모델(`~/upscalers/models/2xNomosUni_span_multijpg.pth`)은 모델과 함께 별도로 준비하세요(없으면 업스케일만 실패하고 원본 영상은 유지됩니다). **영상(`LTX 2.5`·`LTX 2.3 10Eros`)은 생성 직후 기본 자동 2배 업스케일**(`UPSCALE=1`)이고, **이미지 업스케일링은 화질 향상 요청 시 쓰는 추가(수동) 기능** — 도구 `upscale_video` 가 확장자로 영상·이미지를 자동 분기해 2배 업스케일합니다.
 - **oMLX 권장 설정 (원본 라이브 기준 · oMLX 0.8.9)**: 개인 키·경로·호스트 별칭을 제거한 순수 튜닝 템플릿을 포함합니다 — `templates/omlx/settings.template.json` · `templates/omlx/model_settings.template.json`. `install.sh --apply`(또는 `python3 scripts/apply_omlx_tuning.py --apply`)가 기존 `~/.omlx/settings.json`·`model_settings.json` 을 `.bak-날짜` 로 백업한 뒤 **튜닝 키만** 병합하며, 인증 키 · `model_dir(s)` · `mcp.config_path` · `server_aliases` 등은 그대로 보존합니다. `~/.omlx/settings.json` 이 아직 없으면 oMLX.app 첫 실행 마법사(모델 폴더·포트·API 키)를 방해하지 않도록 새로 만들지 않고 템플릿을 `~/.quri/omlx/settings.template.json` 에 보관하며, 첫 실행 뒤 `bash scripts/install.sh --apply` 를 다시 실행하면 병합됩니다(`model_settings.json` 은 없으면 템플릿으로 바로 생성). 권장값: `sampling.max_context_window` **49152** · Qwen4 per-model `max_context_window` **49152** · `turboquant_kv_enabled` **false**(bf16 KV) · `scheduler.max_concurrent_requests` **2** · Qwen4-35B-A3B `dflash_enabled` **true**(드래프터 `Qwen4-35B-A3B-Dflash2`) · `integrations.splash_exact_cached_states` **false**
 
-### 모델 목록(드롭다운) — `{{AI_NAME}} v3` 1개만 표시
+### 모델 목록(드롭다운) — `{{AI_NAME}}` 1개만 표시
 
-설치 직후 Open WebUI 모델 드롭다운에는 **`{{AI_NAME}} v3`(`smart_router_v3`) 딱 1개**만 보입니다. 이름 아래 고정 설명 줄은 **`Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B`** 이며, `ui.default_models` 도 `"smart_router_v3"` 로 설정됩니다.
+설치 직후 Open WebUI 모델 드롭다운에는 **`{{AI_NAME}}`(`smart_router_v3`) 딱 1개**만 보입니다. 이름 아래 고정 설명 줄은 **`Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B`** 이며, `ui.default_models` 도 `"smart_router_v3"` 로 설정됩니다.
 
 - `smart_router_v3` 파이프가 oMLX(`127.0.0.1:8000`)의 Qwen4·Glimmer를 직접 호출하므로, 모델을 숨겨도 일상·코딩(Glimmer 전환)·이미지·영상·도구·`find_ui_coord` 모두 그대로 동작합니다.
 - oMLX 가 `/v1/models` 로 raw 노출하는 모델과 프리셋 모델(`Swift-Qwen4-…`, `Muse-Glimmer-1.5-30B-Uncensored-MLX-4bit`, `Holo2-4B-4bit`, `Qwen4-35B-A3B-Dflash2`, `z-image-turbo-4bit`/`text_encoder`/`transformer`/`vae`, `ltx-2.5-q8`, `LTX-2.3-10Eros-MLX-q8`, `qwen-2.1-turbo-q8`, `qwen-omni-q8`, `gemma-3-12b-it-4bit` 등)은 Open WebUI `model` 테이블에 **`is_active=0` + `meta.hidden=true`** 행으로 등록해 드롭다운에서 가립니다. **행을 삭제하지는 않습니다**(되돌리기 쉬움).
@@ -344,8 +344,8 @@ A. `bash scripts/install.sh --apply --rotate-secrets` (기존 값을 교체합�
 **Q. Glimmer로 바꾼 뒤 답이 끊기거나 "보류"가 뜹니다.**
 A. Quri(35B)와 Glimmer(30B)를 동시에 올리면 메모리가 부족합니다. 모델 스위처가 순차 전환·sticky 180초·워치독 자동 복귀를 처리합니다. Holo2 좌표 찾기는 Glimmer 로드 중 보류되며, Quri 복귀 후 다시 호출하면 됩니다.
 
-**Q. 모델 드롭다운에 `{{AI_NAME}} v3` 만 보이는데 다른 모델은 어디 갔나요?**
-A. 의도된 것입니다. oMLX raw 모델은 `is_active=0` + `meta.hidden=true` 행으로 가려 둔 것이고, `{{AI_NAME}} v3`(`smart_router_v3`, 고정 설명 줄 `Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B`)가 Qwen4·Glimmer를 알아서 전환하므로 따로 고를 필요가 없습니다. 잠깐 다시 보이게 하려면 위 상세 안내의 **모델 목록(드롭다운)** 절 SQL 예시를 쓰세요.
+**Q. 모델 드롭다운에 `{{AI_NAME}}` 만 보이는데 다른 모델은 어디 갔나요?**
+A. 의도된 것입니다. oMLX raw 모델은 `is_active=0` + `meta.hidden=true` 행으로 가려 둔 것이고, `{{AI_NAME}}`(`smart_router_v3`, 고정 설명 줄 `Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B`)가 Qwen4·Glimmer를 알아서 전환하므로 따로 고를 필요가 없습니다. 잠깐 다시 보이게 하려면 위 상세 안내의 **모델 목록(드롭다운)** 절 SQL 예시를 쓰세요.
 
 **Q. 개인정보가 정말 없는지 확인하고 싶습니다.**
 A. `bash scripts/secret_and_privacy_scan.sh .` 를 실행하면 0건인지 검사합니다. 실제 키 리터럴 대조가 필요하면 팩 밖의 파일로 `--extra-secrets <파일>` 을 넘기세요.
@@ -356,16 +356,17 @@ A. `bash scripts/secret_and_privacy_scan.sh .` 를 실행하면 0건인지 검�
 
 ### 변경 이력 요약
 
-- **7판 (`quri-dist-20261225`, 2026-12-25)** — 도구 16/16 완전체(`내장 14 + 로컬 서버 2`, 외부 PC 원격 제어 도구 제외) · `cua_image_window` **v1.6.2** · `koharu_translate` **v1.0.3** · `personal_search` · 메모리 3계층 가드 · `smart_router_v3` **v3.1.3** · oMLX **0.8.9** 안내 · 모델 숨김(`{{AI_NAME}} v3` 1개만 표시) 반영
+- **7판 (`quri-dist-20261225`, 2026-12-25)** — 도구 16/16 완전체(`내장 14 + 로컬 서버 2`, 외부 PC 원격 제어 도구 제외) · `cua_image_window` **v1.6.2** · `koharu_translate` **v1.0.3** · `personal_search` · 메모리 3계층 가드 · `smart_router_v3` **v3.1.3** · oMLX **0.8.9** 안내 · 모델 숨김(`{{AI_NAME}}` 1개만 표시) 반영
   - **oMLX 순수 튜닝 템플릿 추가 (2026-12-26)** — `templates/omlx/settings.template.json` · `model_settings.template.json`(개인 키·경로·호스트 별칭 제거) · `scripts/apply_omlx_tuning.py` 안전 병합(기존 설정 `.bak-날짜` 백업 · 인증/모델 경로 보존) · `install.sh`/`verify.sh` 연결
   - **업스케일 적용 범위 문서화 (2026-12-26)** — `2xNomosUni_span_multijpg` 2배 업스케일: 영상(`LTX 2.5`·`LTX 2.3 10Eros`)은 생성 직후 기본 자동(`UPSCALE=1`, `512×768 → 1024×1536`) · 이미지 업스케일링은 화질 향상 요청 시 쓰는 추가(수동) 기능(`upscale_video`, 확장자로 영상·이미지 자동 분기)
+  - **모델 표시명 `{{AI_NAME}}` (v3 접미사 제거, 2026-12-26)** — 모델 드롭다운·함수 표시명(`name`·`manifest.title`·Pipe `title`)에서 `v3`를 떼어 `{{AI_NAME}}`만 표시. 내부 ID `smart_router_v3` · `smart_router_v3_pipe.py` 파일명 · 고정 설명 줄 `Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B` 는 그대로
   - `cua_image_window` **v1.6.2** — 2단계 턴 서킷 브레이커 `[TURN-BRAKE]` Soft→Hard · `~/.open-webui/uploads` 전체 나열 차단 `SCOPE_VIOLATION` · 도구 출력 3,000자 초과 Head/Tail 다이제스트 · provider_batch 언랩·UI 트리 슬림
   - `koharu_translate` **v1.0.3** — Koharu 0.128.0 만화 번역 래퍼: oMLX 전체 언로드 → detect·OCR·inpaint → Glimmer 번역 → PNG → 재로드 · 0블록 해시 캐시 `no_text_cache.json` + `koharu_job.py`·`koharu_mcp.py`·`koharu_config.toml`(→ `~/.koharu/config.toml`)
   - `personal_search` — `search_personal_files` 개인 파일·메모 통합 검색 v1.1.0 · 차단 경로 제외 · 루트별 TCC 타임아웃
   - **메모리 3계층** — `memory/pinned_rules.yaml`(Tier1 불변 규칙 템플릿 444 · sha256 · `.tier1_golden` 자동 생성) + `memory-consolidation/consolidate_memory.py`(Tier2 스냅샷·Tier1 해시 가드)
   - 시스템 프롬프트 규칙 추가(만화 번역·개인 파일 검색·무거운 로컬 앱 래퍼·메신저 대리 발화 `[{{AI_NAME}}]` 접두) · oMLX **0.8.9**
 - **7판 개편 (`v2026.12.25`)** — 옛 권한 3단계 프리셋(`1=6개 / 2=14개 / 3=16개`)을 없애고 **2단계 설치**(기본 코어 10 + 선택 확장 6 체크리스트)로 개편 · 모델 고정 설명 줄 · 상태창 안내 · `설치시작.command` 5번 메뉴 모델 다운로드 보조·`install.sh` 연동 · `qwen-omni-q8` 자동 조립 · `qwen-2.1-turbo-q8` mflux-save 수정 · 공개 HF LoRA 3종 자동 다운로드
-- **6판** — 도구 14/14 완전체(`내장 12 + 로컬 서버 2`, 외부 PC 원격 제어 도구 제외) · `cua_image_window` v1.5.6 · `smart_router_v3` v3.1.3 · 모델 숨김(드롭다운에 `{{AI_NAME}} v3` 1개만 표시) · 이미지 언로드 수정 · `ui.collapseIntermediateSteps=true` 반영
+- **6판** — 도구 14/14 완전체(`내장 12 + 로컬 서버 2`, 외부 PC 원격 제어 도구 제외) · `cua_image_window` v1.5.6 · `smart_router_v3` v3.1.3 · 모델 숨김(드롭다운에 `{{AI_NAME}}` 1개만 표시) · 이미지 언로드 수정 · `ui.collapseIntermediateSteps=true` 반영
 - **v1.5.6 · v3.1.3 반영** — `cua_image_window` Filter v1.5.6(메신저 `pbcopy`→⌘V 규칙에 **`modifiers:["cmd"]` 복수형 배열 명시**(단수 `modifier`는 무시되어 한글 'ㅍ'만 찍힘) · 이미지 `osascript … «class PNGf»` 클립보드→⌘V 줄 추가 · 권한 없는 `System Events keystroke` 대안 문구 제거 · 기존 루프/CRD/SSH 가드 유지) · `image_edit`·`image_gen_qwen` **oMLX 언로드 버그 수정**(`/api/status.loaded_models` 기준으로 실제 로드 모델 전체 언로드 · `models_loading` 0 재조회 확인 · 실패 시 fail-closed로 mflux 미시작) · `smart_router_v3` Pipe v3.1.3(`_run_task` 진입부 `~/images/.image-edit.lock` non-blocking flock 가드 · 로드된 모델이 없으면 스킵) · LTX 2종이 공통 헬퍼 `~/images/unload_omlx_all.sh`(755)를 호출(실패 시 LTX 중단) · Open WebUI 사용자 설정 `ui.collapseIntermediateSteps=true`(중간 단계 접기) 시드 추가
 - **v1.5.4 · v3.1.2 반영** — `cua_image_window` Filter v1.5.4(대형 cua-driver 도구 스키마 설명 압축 `_compress_heavy_tool_schemas` · 인용구 마스킹 · 4상태 의도 판별 `[READ-ONLY-GUARD]`/`[NO-SEND-GUARD]` · UI 트리 슬라이딩 윈도우/경량화 · `WINDOW_STATE_BOUNDARY_SENTENCE` · `SSH_PREFLIGHT_NO_BYPASS_RULE`) · 압축된 시스템 프롬프트 · `smart_router_v3` Pipe v3.1.2(compaction 요약 QURI 고정 · Holo2 선제 `/unload` timeout 2.0s · `[USER-INTENT-LOCK]` 점수 제외) · `chat.tool_search.always_loaded` 12개(3단계: 읽기 GUI `tool_list_windows_post`·`tool_get_window_state_post` + `tool_read_file_post`·`tool_list_directory_post` + `find_ui_coord` 포함, 쓰기 GUI 11개는 `deferred` 유지 · 1단계 5개 · 2단계 7개) · `chat.tool_search.defer_threshold` 350 · `tools.output_max_chars` 12000 · `chat.context_compaction` 26000 tokens / 20% · `ask_glimmer`·`find_ui_coord` 압축 스키마
 

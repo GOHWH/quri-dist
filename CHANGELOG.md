@@ -232,6 +232,13 @@
 - 검증: `secret_and_privacy_scan.sh` **0 hits**(파일 63개) · `SHA256SUMS.txt` **54/54** · `verify.sh --pack-only` **PASS=109 WARN=0 FAIL=0**.
 - 파일 수 61개, 압축(`quri-dist-20261225.tar.gz`) 3,072,707 B, SHA-256 `0dbf8e35b35d1bce3c615612268682f04ed279a678e7b019b009f3de13b93fd7` (tar 소유자 `root/wheel` · Release `v2026.12.25` 첨부 교체).
 
+### 배포팩 7판 개편 — 모델 표시명 `v3` 접미사 제거 (2026-12-26)
+- **표시명 `{{AI_NAME}} v3` → `{{AI_NAME}}`** — 모델 드롭다운(`models.smart_router_v3.name`) · 함수 표시명(`functions.smart_router_v3.name` · `meta.manifest.title`) · Pipe 헤더 `title` 에서 `v3` 접미사를 떼어 치환된 AI 이름만 표시.
+  - 유지: 내부 ID `smart_router_v3` · 파일명 `smart_router_v3_pipe.py` · 고정 설명 줄 `Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B` · 일반 `{{AI_NAME}}` 치환(시스템 프롬프트 · 메신저 `[{{AI_NAME}}]` · 숨김 raw 모델 행 이름 등).
+  - `install.sh` 계획 출력의 모델 표시 문구는 실제 `$AI_NAME` 값으로 출력 · `verify.sh` · `register_owui.py` · `README.md` · `VERIFY_REPORT.txt` 표기 갱신.
+- 검증: `secret_and_privacy_scan.sh` **0 hits**(파일 63개) · `SHA256SUMS.txt` **54/54** · `verify.sh --pack-only` **PASS=109 WARN=0 FAIL=0** · `install.sh --dry-run`(temp HOME) 렌더 확인.
+- 파일 수 61개, 압축(`quri-dist-20261225.tar.gz`) 3,072,820 B, SHA-256 `fab85259ad35309d9f99ebc55b21a6ac023de9980ffcae201a25733d7e11f7d3` (tar 소유자 `root/wheel` · Release `v2026.12.25` 첨부 교체).
+
 ---
 
 ## 버전 요약
@@ -243,4 +250,4 @@
 | `koharu_translate` 도구 | v1.0.0 → v1.0.1 → v1.0.2 → **v1.0.3** |
 | `personal_search` 도구 | v1.0.0 → **v1.1.0** |
 | 메모리 가드 | 3계층(pinned_rules Tier1 + 스냅샷 Tier2 + 해시 가드) |
-| 배포팩(`quri-dist`) | 초판 → `설치시작.command` → 14/14 완전체 → v1.5.3 → v3.1.2/3.1.3 → 6판 → 7판(2026-12-25) → **7판 개편(2단계 설정: 기본 코어 10 + 선택 확장 6)** → 모델 다운로드 보조 메뉴·install.sh 연동 → qwen-omni-q8 자동 조립·공개 HF LoRA 3종 자동 다운로드 → oMLX 순수 튜닝 템플릿 안전 병합 → 2배 업스케일 적용 범위 문서화 |
+| 배포팩(`quri-dist`) | 초판 → `설치시작.command` → 14/14 완전체 → v1.5.3 → v3.1.2/3.1.3 → 6판 → 7판(2026-12-25) → **7판 개편(2단계 설정: 기본 코어 10 + 선택 확장 6)** → 모델 다운로드 보조 메뉴·install.sh 연동 → qwen-omni-q8 자동 조립·공개 HF LoRA 3종 자동 다운로드 → oMLX 순수 튜닝 템플릿 안전 병합 → 2배 업스케일 적용 범위 문서화 → 모델 표시명 `{{AI_NAME}}`(v3 접미사 제거) |

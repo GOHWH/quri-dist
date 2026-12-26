@@ -10,7 +10,7 @@
        · 옛 권한 3단계 프리셋(1=6개 / 2=14개 / 3=16개) 제거 · --extras / EXTRAS (none · all · ID · 번호 1~6)
        · register_owui.py --extras · verify.sh 는 install.env 의 EXTRAS 기준으로 활성 수를 계산
        · permission_tier_1/2/3.md → permission_core.md 하나로 통합 (선택 확장 반영 렌더링)
-       · 모델 고정 설명 줄: {{AI_NAME}} v3 아래 "Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B"
+       · 모델 고정 설명 줄: {{AI_NAME}} 아래 "Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B"
        · mac_status.py import os 누락 수정 (QURI_STATUS_URL 환경변수)
        · README: 맥미니 로컬 AI 상태창(모니터) 확인·띄우기 · STATUS_PORT(기본 8003) · 폰/Tailscale 접근 안내
        · 설치시작.command · configs/install-config.sample.env · README 를 2단계 설정에 맞게 갱신 (v6 잔여 문구 정리)

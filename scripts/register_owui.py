@@ -17,7 +17,7 @@ register_owui.py — 클린 Open WebUI 시드/등록 스크립트 (개인 DB 복
   always_loaded(상시 로드) : 기본 코어 11개(읽기 GUI 2 + read_file/list_directory + find_ui_coord + run_shell 포함, 쓰기 GUI 11개는 deferred 유지) + python_exec 선택 시 run_python 1개 추가
   설정 : tools.output_max_chars 12000 · chat.context_compaction 26000 tokens / 20% · defer_threshold 350
   사용자 설정 : seed 의 user_settings(ui.collapseIntermediateSteps=true · 중간 단계 접기)를 관리자 user.settings JSON 에 병합
-  모델 : 드롭다운에는 {{AI_NAME}} v3(smart_router_v3) 1개만 표시. 나머지 모델 행(oMLX raw 노출
+  모델 : 드롭다운에는 {{AI_NAME}}(smart_router_v3) 1개만 표시. 나머지 모델 행(oMLX raw 노출
          가능 모델: Swift-Qwen4·Muse-Glimmer·Holo2-4B-4bit 등)은 삭제하지 않고 is_active=0 +
          meta.hidden=true 로 숨긴다(시드 models[*].is_active / hidden / placeholder).
 
