@@ -153,4 +153,20 @@
   - 검증(최종 상태): secret_and_privacy_scan.sh PASS 0 hits(files_scanned=72 · forbidden_literals=25) · 수동 금지어 grep 0건 · sha256sum -c SHA256SUMS.txt 68/68 OK · verify.sh --pack-only PASS=125 WARN=0 FAIL=0 · bash -n scripts/verify.sh OK · 타르볼 추출본도 68/68·PASS=125·스캔 0 hits·diff 클린
   - 타르볼: quri-dist-20261225.tar.gz 3,118,010 B · SHA-256 425cf7c20e7298c2bbca13ddec8e33a4bbd391cb7910d359ffe1e176a3293f71 · md5 816ed73773c751257a023b0692857eee · 70 files · 75 entries · root/wheel · mtime 2026-12-26 18:06 KST
   - 미실시: 클린 macOS 실기 Open WebUI·oMLX 실동작 확인·격리 모의 설치는 문구·라우터 소규모 변경이라 생략(정적 검증만).
+[17] 2026-12-26 성인 고정 표현 도구 코드 자동 적용 · video_gen 노출 안전망   PASS
+  - 원본(맥미니 라이브 읽기 전용 반출 · 라이브·oMLX·DB 무접촉):
+    · DB model.params.system 두 행(smart_router_v3·Swift-Qwen4) — 6,512자 · MD5 96bda404c8806f70717a24a91db2f77a (19:15 성인 고정 표현 절 제거)
+    · ~/owui_shared/_h2s2_tool_image_gen_qwen.py — 28,222자 · MD5 700232471bbb44503e6d6d5c2661b866 (DB tool content와 동일 · specs 1,404자 MD5 fd5efc7900a5680524bfcbf87f630097)
+    · ~/owui_shared/_h2s2_tool_image_edit.py — 41,859자 · MD5 050c08cf944cbd94e80ca47975b2ab27 (DB tool content와 동일 · specs 1,942자 MD5 6edd62e19d5e435196b3de293106eb8f)
+    · ~/owui_shared/_h2s2_tool_image_gen.py — 8,600자 · MD5 d7ff6bdc44c8c22deff5d4fc9fc8ca10 (specs 1,043자 MD5 b32e7de4927e813de449ef8cde34f3ec · 무변경)
+    · ~/owui_shared/_h2s2_tool_video_gen.py — 46,090자 · MD5 6440d0c6ec62f008b34dc2c3e3f70d6a (DB tool content와 동일 · specs 11,682자 MD5 d8a593ed39e1b6f7d1ce31b96c26a691)
+  - templates/image_gen_qwen.py · templates/image_edit.py: 성인 고정 표현을 코드가 자동 적용(USER_ADULT_RE/USER_NEGATION_RE/_adult_state/_latest_user_text/_sanitize_tail/__messages__) · docstring 문구 교체(플레이스홀더 유지)
+  - templates/image_gen.py (Z-Image): __messages__ 파라미터만 추가(성인 고정 표현 로직 없음)
+  - templates/video_gen.py: _NSFW_PROMPT_RE·_NSFW_NEG_RE·_has_strong_exposure_signal() · general/빈 model_type + 강한 노출 신호 → portrait_nsfw 자동 분기(anime 우선) · portrait_nsfw 기준 확장
+  - templates/owui_seed.json: edit_image · generate_image_qwen · generate_video specs 문구 동기화(사파리→브라우저 치환 유지) · model_type 설명 갱신
+  - scripts/verify.sh: 템플릿·specs·DB 검증 토큰을 새 문구 존재 + 구 문구 부재 검사로 교체 · video_gen 노출 안전망·image_gen __messages__·image_edit FACE_PHRASE DB 검사 추가
+  - 문서: README.md · CHANGELOG.md · VERIFY_REPORT.txt [17] · SHA256SUMS.txt 재생성(68줄)
+  - 검증(최종 상태): secret_and_privacy_scan.sh PASS 0 hits(files_scanned=72 · forbidden_literals=25) · sha256sum -c SHA256SUMS.txt 68/68 OK · verify.sh --pack-only PASS=125 WARN=0 FAIL=0 · bash -n scripts/verify.sh OK · 타르볼 추출본 68/68·PASS=125·스캔 0
+  - 타르볼: quri-dist-20261225.tar.gz 3,121,386 B · SHA-256 7fc98fd8206815127ef4007f65c4ce2e274cb9404c7d31741d778540173b745c · md5 c5980c38a5f822edb2af8c3e08599fc9 · 70 files · 75 entries · root/wheel · mtime 2026-12-26 19:35 KST · commit 2eb32d2 · Release v2026.12.25 첨부 재다운로드 SHA-256 일치
+  - 미실시: 클린 macOS 실기 Open WebUI·oMLX 실동작 확인·격리 모의 설치는 코드·문구 변경이라 생략(정적 검증만).
 ================================================================
