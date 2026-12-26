@@ -98,10 +98,11 @@ bash scripts/install.sh --apply --non-interactive --extras 1,4   # 2단계 선�
 | 1 | `image_gen` | `image_gen.py` | Z-Image 이미지 생성 | 추가 모델 필요 (`z-image-turbo-4bit` + `loras` · 약 7.7GB) |
 | 2 | `image_edit` | `image_edit.py` | Qwen 이미지 편집 | 추가 모델 필요 (`qwen-omni-q8` · 약 17.8GB) |
 | 3 | `image_gen_qwen` | `image_gen_qwen.py` | Qwen 이미지 생성 | 추가 모델 필요 (`qwen-2.1-turbo-q8` · 약 17.8GB) |
-| 4 | `video_gen` | `video_gen.py` | LTX 영상 생성 + 업스케일 | 외장 SSD 권장 (`ltx-2.5-q8`·`LTX-2.3-10Eros-MLX-q8`·`text-encoders` 약 150GB) |
+| 4 | `video_gen` | `video_gen.py` | LTX 영상 생성 + 2배 업스케일(기본 자동) | 외장 SSD 권장 (`ltx-2.5-q8`·`LTX-2.3-10Eros-MLX-q8`·`text-encoders` 약 150GB) |
 | 5 | `koharu_translate` | `koharu_translate.py` | Koharu 0.128.0 만화 번역 | 별도 앱 + 캐시 필요 (`/Applications/Koharu.app` 0.128.0 · 비전 모델 캐시 약 977MB) |
 | 6 | `python_exec` | `python_exec.py` | 로컬 파이썬 코드 실행(`run_python`) | 추가 모델 없음 |
 
+- **2배 업스케일(`2xNomosUni_span_multijpg`)** — 영상(`LTX 2.5` · `LTX 2.3 10Eros`)은 생성 직후 **기본 자동 2배 업스케일**(`UPSCALE=1`, `512×768 → 1024×1536`). 이미지 업스케일링(`image_gen` · `image_edit` · `image_gen_qwen` 이미지)은 화질 향상을 요청할 때 쓰는 **추가(수동) 기능** — 도구 `upscale_video` 가 확장자로 영상·이미지를 자동 분기해 2배 업스케일합니다.
 - 두 로컬 MCP 서버(`server:cua-driver`, `server:qwen-local-tools`)는 **1단계 기본 코어**라서 설치 시 바로 켜지고(`enable=true`), **mcpo 한 포트(기본 `8001`)** 로 묶여 `~/.quri/secrets.env`(chmod 600)의 **`MCPO_API_KEY`**(`CUA_DRIVER_API_KEY`에도 같은 값) bearer 키로 인증합니다.
 - **외부 PC(윈도우) 원격 제어 도구는 이 팩에 0건(제외)** 입니다.
 
@@ -261,7 +262,7 @@ quri-dist-20261225/
 - **이미지 언로드 수정**: `image_edit`·`image_gen_qwen` 은 실행 전 `/api/status.loaded_models` 기준으로 로드된 모델을 전부 언로드하고 `models_loading=0` 을 확인한 뒤에만 mflux 를 시작합니다(실패 시 fail-closed). `smart_router_v3` v3.1.3 은 백그라운드 `__task__`(제목·태그) 생성이 `~/images/.image-edit.lock` GPU 락 점유 중이거나 로드된 모델이 없을 때 즉시 스킵합니다. 중간 단계 접기(`ui.collapseIntermediateSteps=true`)는 관리자 계정이 있는 DB 에서 `register_owui.py --apply` 가 `user.settings` 에 병합합니다.
 - **만화 번역(Koharu)**: `koharu_translate` 는 `/Applications/Koharu.app` **0.128.0** 과 Koharu 비전 모델 캐시(`koharu_job.py` 의 `AI_SSD_STORE`, 설치 시 기본 `/Volumes/AI_SSD/koharu-cache/store`)가 필요합니다. 첫 실행 때 약 977MB 비전 모델(Layout HighRes·Hayai OCR·LaMa)을 내려받고, 번역은 oMLX의 `Muse-Glimmer-1.5-30B-Uncensored-MLX-4bit`로 합니다. `~/.koharu/config.toml` 과 `~/qwen-workspace/koharu/koharu_job.py`·`koharu_mcp.py` 는 install 이 렌더·배치하며, `koharu_translate` 는 oMLX 전체 언로드 → detect·OCR·inpaint → Glimmer 번역 → PNG → Qwen4 재로드 순서로 동작합니다.
 - **개인 파일 검색**: `personal_search`(`search_personal_files`)는 `~/qwen-workspace`·`~/Documents`·`~/Desktop`·`~/Downloads` 를 파일명·내용으로 검색합니다(자격증명·토큰·`.open-webui` 등 차단 경로 제외, TCC 막힌 폴더는 루트별 타임아웃으로 건너뜀). macOS 전체 디스크 접근 권한은 사용자가 직접 허용해야 합니다.
-- **영상·업스케일**: `video_gen` 은 `~/qwen-workspace/run_ltx_25.sh`·`run_ltx_10eros.sh` 를 호출하고, 두 스크립트는 공통 헬퍼 `~/images/unload_omlx_all.sh`(755 · 실패 시 LTX 중단)와 `~/ltx-2-mlx-venv/bin/ltx-2-mlx`, `~/upscalers/spandrel-venv/bin/python`(업스케일러)을 사용합니다. 해당 venv와 업스케일 모델(`~/upscalers/models/2xNomosUni_span_multijpg.pth`)은 모델과 함께 별도로 준비하세요(없으면 업스케일만 실패하고 원본 영상은 유지됩니다).
+- **영상·업스케일**: `video_gen` 은 `~/qwen-workspace/run_ltx_25.sh`·`run_ltx_10eros.sh` 를 호출하고, 두 스크립트는 공통 헬퍼 `~/images/unload_omlx_all.sh`(755 · 실패 시 LTX 중단)와 `~/ltx-2-mlx-venv/bin/ltx-2-mlx`, `~/upscalers/spandrel-venv/bin/python`(업스케일러)을 사용합니다. 해당 venv와 업스케일 모델(`~/upscalers/models/2xNomosUni_span_multijpg.pth`)은 모델과 함께 별도로 준비하세요(없으면 업스케일만 실패하고 원본 영상은 유지됩니다). **영상(`LTX 2.5`·`LTX 2.3 10Eros`)은 생성 직후 기본 자동 2배 업스케일**(`UPSCALE=1`)이고, **이미지 업스케일링은 화질 향상 요청 시 쓰는 추가(수동) 기능** — 도구 `upscale_video` 가 확장자로 영상·이미지를 자동 분기해 2배 업스케일합니다.
 - **oMLX 권장 설정 (원본 라이브 기준 · oMLX 0.8.9)**: 개인 키·경로·호스트 별칭을 제거한 순수 튜닝 템플릿을 포함합니다 — `templates/omlx/settings.template.json` · `templates/omlx/model_settings.template.json`. `install.sh --apply`(또는 `python3 scripts/apply_omlx_tuning.py --apply`)가 기존 `~/.omlx/settings.json`·`model_settings.json` 을 `.bak-날짜` 로 백업한 뒤 **튜닝 키만** 병합하며, 인증 키 · `model_dir(s)` · `mcp.config_path` · `server_aliases` 등은 그대로 보존합니다. `~/.omlx/settings.json` 이 아직 없으면 oMLX.app 첫 실행 마법사(모델 폴더·포트·API 키)를 방해하지 않도록 새로 만들지 않고 템플릿을 `~/.quri/omlx/settings.template.json` 에 보관하며, 첫 실행 뒤 `bash scripts/install.sh --apply` 를 다시 실행하면 병합됩니다(`model_settings.json` 은 없으면 템플릿으로 바로 생성). 권장값: `sampling.max_context_window` **49152** · Qwen4 per-model `max_context_window` **49152** · `turboquant_kv_enabled` **false**(bf16 KV) · `scheduler.max_concurrent_requests` **2** · Qwen4-35B-A3B `dflash_enabled` **true**(드래프터 `Qwen4-35B-A3B-Dflash2`) · `integrations.splash_exact_cached_states` **false**
 
 ### 모델 목록(드롭다운) — `{{AI_NAME}} v3` 1개만 표시
@@ -357,6 +358,7 @@ A. `bash scripts/secret_and_privacy_scan.sh .` 를 실행하면 0건인지 검�
 
 - **7판 (`quri-dist-20261225`, 2026-12-25)** — 도구 16/16 완전체(`내장 14 + 로컬 서버 2`, 외부 PC 원격 제어 도구 제외) · `cua_image_window` **v1.6.2** · `koharu_translate` **v1.0.3** · `personal_search` · 메모리 3계층 가드 · `smart_router_v3` **v3.1.3** · oMLX **0.8.9** 안내 · 모델 숨김(`{{AI_NAME}} v3` 1개만 표시) 반영
   - **oMLX 순수 튜닝 템플릿 추가 (2026-12-26)** — `templates/omlx/settings.template.json` · `model_settings.template.json`(개인 키·경로·호스트 별칭 제거) · `scripts/apply_omlx_tuning.py` 안전 병합(기존 설정 `.bak-날짜` 백업 · 인증/모델 경로 보존) · `install.sh`/`verify.sh` 연결
+  - **업스케일 적용 범위 문서화 (2026-12-26)** — `2xNomosUni_span_multijpg` 2배 업스케일: 영상(`LTX 2.5`·`LTX 2.3 10Eros`)은 생성 직후 기본 자동(`UPSCALE=1`, `512×768 → 1024×1536`) · 이미지 업스케일링은 화질 향상 요청 시 쓰는 추가(수동) 기능(`upscale_video`, 확장자로 영상·이미지 자동 분기)
   - `cua_image_window` **v1.6.2** — 2단계 턴 서킷 브레이커 `[TURN-BRAKE]` Soft→Hard · `~/.open-webui/uploads` 전체 나열 차단 `SCOPE_VIOLATION` · 도구 출력 3,000자 초과 Head/Tail 다이제스트 · provider_batch 언랩·UI 트리 슬림
   - `koharu_translate` **v1.0.3** — Koharu 0.128.0 만화 번역 래퍼: oMLX 전체 언로드 → detect·OCR·inpaint → Glimmer 번역 → PNG → 재로드 · 0블록 해시 캐시 `no_text_cache.json` + `koharu_job.py`·`koharu_mcp.py`·`koharu_config.toml`(→ `~/.koharu/config.toml`)
   - `personal_search` — `search_personal_files` 개인 파일·메모 통합 검색 v1.1.0 · 차단 경로 제외 · 루트별 TCC 타임아웃

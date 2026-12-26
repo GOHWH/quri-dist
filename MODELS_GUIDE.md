@@ -90,6 +90,7 @@ bash scripts/assemble_qwen_omni.sh --model-dir "<MODEL_ROOT>"
 - `text-encoders` 는 폴더 안에 `gemma-3-12b-it-4bit/` 하위 폴더가 있는 구조입니다:
   `<MODEL_ROOT>/models/text-encoders/gemma-3-12b-it-4bit/model-00001-of-00002.safetensors`
 - `ltx-2.5-q8` · `LTX-2.3-10Eros-MLX-q8` 는 파일이 커서 다운로드·복사 중 잘림이 생기기 쉽습니다. 받은 뒤 `check_models.py` 로 용량을 꼭 확인하세요.
+- **2배 업스케일(`2xNomosUni_span_multijpg`)** — 업스케일 모델 `~/upscalers/models/2xNomosUni_span_multijpg.pth`(Spandrel `spandrel-venv`)는 프리셋 12개에 포함되지 않는 별도 준비물입니다. **영상(`LTX 2.5` · `LTX 2.3 10Eros`)은 생성 직후 기본 자동 2배 업스케일**(`UPSCALE=1`, `512×768 → 1024×1536`). **이미지 업스케일링(`image_gen` · `image_edit` · `image_gen_qwen` 이미지)은 화질 향상을 요청할 때 쓰는 추가(수동) 기능** — 도구 `upscale_video` 가 확장자로 영상·이미지를 자동 분기해 2배 업스케일합니다.
 
 ### `qwen-2.1-turbo-q8` — HF 원본(raw bf16)을 그대로 받으면 안 됩니다 (중요)
 

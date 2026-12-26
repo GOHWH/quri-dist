@@ -225,6 +225,13 @@
 - 검증: `secret_and_privacy_scan.sh` **0 hits**(파일 63개 · `auth`·개인어·경로 수동 grep 0건) · `SHA256SUMS.txt` **54/54** · `bash -n` 12/12 · `py_compile` 29/29 · `verify.sh --pack-only` **109/109** · 기존 설정 병합 테스트 **32/32 PASS**(인증·경로·별칭·토큰 보존 · 튜닝 반영 · `.bak-날짜` · 멱등) · `install.sh --dry-run/--apply`(temp HOME) 기존/새 환경 모두 PASS.
 - 파일 수 61개(docs/demo 스크린샷 5포함 · 현재 `main` 스냅샷), 압축(`quri-dist-20261225.tar.gz`) 3,072,329 B, SHA-256 `5e4871cfcd5d2b86889f2137896e8ca566744a74d1e104ba89e9ee793b170439` (tar 소유자 `root/wheel` · Release `v2026.12.25` 첨부 교체).
 
+### 배포팩 7판 개편 — 2배 업스케일(`2xNomosUni`) 적용 범위 문서화 (2026-12-26)
+- **`README.md` · `MODELS_GUIDE.md`** — 2배 업스케일(`2xNomosUni_span_multijpg`) 적용 범위를 도구 표(`video_gen` 설명 "LTX 영상 생성 + 2배 업스케일(기본 자동)") · 상세 안내 `영상·업스케일` · `MODELS_GUIDE.md` Full 프리셋 절에 명시.
+  - **영상(`LTX 2.5` · `LTX 2.3 10Eros`)**: 생성 직후 **기본 자동 2배 업스케일**(`UPSCALE=1`, `512×768 → 1024×1536`).
+  - **이미지 업스케일링(`image_gen` · `image_edit` · `image_gen_qwen` 이미지)**: 화질 향상을 요청할 때 쓰는 **추가(수동) 기능** — 도구 `upscale_video` 가 확장자로 영상·이미지를 자동 분기.
+- 검증: `secret_and_privacy_scan.sh` **0 hits**(파일 63개) · `SHA256SUMS.txt` **54/54** · `verify.sh --pack-only` **PASS=109 WARN=0 FAIL=0**.
+- 파일 수 61개, 압축(`quri-dist-20261225.tar.gz`) 3,072,707 B, SHA-256 `0dbf8e35b35d1bce3c615612268682f04ed279a678e7b019b009f3de13b93fd7` (tar 소유자 `root/wheel` · Release `v2026.12.25` 첨부 교체).
+
 ---
 
 ## 버전 요약
@@ -236,4 +243,4 @@
 | `koharu_translate` 도구 | v1.0.0 → v1.0.1 → v1.0.2 → **v1.0.3** |
 | `personal_search` 도구 | v1.0.0 → **v1.1.0** |
 | 메모리 가드 | 3계층(pinned_rules Tier1 + 스냅샷 Tier2 + 해시 가드) |
-| 배포팩(`quri-dist`) | 초판 → `설치시작.command` → 14/14 완전체 → v1.5.3 → v3.1.2/3.1.3 → 6판 → 7판(2026-12-25) → **7판 개편(2단계 설정: 기본 코어 10 + 선택 확장 6)** → 모델 다운로드 보조 메뉴·install.sh 연동 → qwen-omni-q8 자동 조립·공개 HF LoRA 3종 자동 다운로드 → oMLX 순수 튜닝 템플릿 안전 병합 |
+| 배포팩(`quri-dist`) | 초판 → `설치시작.command` → 14/14 완전체 → v1.5.3 → v3.1.2/3.1.3 → 6판 → 7판(2026-12-25) → **7판 개편(2단계 설정: 기본 코어 10 + 선택 확장 6)** → 모델 다운로드 보조 메뉴·install.sh 연동 → qwen-omni-q8 자동 조립·공개 HF LoRA 3종 자동 다운로드 → oMLX 순수 튜닝 템플릿 안전 병합 → 2배 업스케일 적용 범위 문서화 |
