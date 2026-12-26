@@ -275,6 +275,7 @@
 - 문서: `README.md`(팩 구성·상세 안내·변경 이력 요약) · `CHANGELOG.md` · `VERIFY_REPORT.txt` [13] 추가.
 - 검증(최종 상태): `secret_and_privacy_scan.sh` **0 hits**(files_scanned=72 · forbidden_literals=25) · `SHA256SUMS.txt` **63/63** · `verify.sh --pack-only` **PASS=125 WARN=0 FAIL=0** · `bash -n` 13/13 · `py_compile` 32/32 · `install.sh --dry-run`(temp HOME) rc=0(렌더 49개 OK · 플레이스홀더 잔존 0) · 격리 모의 설치 4종(`--extras none` / `image_gen,video_gen` / `all` / `1,4`) install rc=0 · verify **PASS=190 WARN=2 FAIL=0**(샌드박스 경고 2: oMLX settings.json 없음 · 모델 프리셋 누락).
 - 미실시: 클린 macOS 실기에서 Open WebUI·oMLX 실동작 확인은 샌드박스에서 수행하지 않음(정적·모의 검증만).
+- 파일 수 70개(스크린샷 5 포함), 압축(`quri-dist-20261225.tar.gz`) 3,112,250 B, SHA-256 `abffe322ee754c20e155fc41e019e0ca8e259d76eaddfce35c873700a08fdcc0` (tar 소유자 `root/wheel` · Release `v2026.12.25` 첨부 교체).
 
 ---
 
