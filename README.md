@@ -8,7 +8,7 @@ Apple Silicon Mac(32GB)에서 로컬 AI 비서 **Quri(큐리)** 스택을 새로
 | 대상 | macOS (Apple Silicon · arm64 · 32GB 이상) |
 | 표시 모델 | `{{AI_NAME}}` — 고정 설명 줄 `Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B` |
 | 도구 구성 | 1단계 기본 코어 10개(설치 시 ON) + 2단계 선택 확장 6개(체크리스트, 기본 OFF) = 16개 |
-| 최신 버전 | `v2026.12.25` (7판 개편 · oMLX 0.8.9 안내 · 스마트 라우터 v3.2.3) · [CHANGELOG.md](CHANGELOG.md) |
+| 최신 버전 | `v2026.12.25` (7판 개편 · oMLX 0.8.9 안내 · 스마트 라우터 v3.2.3 · 하네스 v1.6.3) · [CHANGELOG.md](CHANGELOG.md) |
 | 모델 다운로드 | 미포함 — [MODELS_GUIDE.md](MODELS_GUIDE.md) · `설치시작.command` 5번 메뉴 보조 |
 | 보안 | 개인정보·계정·키 0건 (`secret_and_privacy_scan.sh`) |
 
@@ -155,7 +155,7 @@ quri-dist-20261225/
     │   ├── glimmer_bridge.py         ← Glimmer 호출·시크릿 마스킹·가드 상태 공유 모듈
     │   ├── quri_v3_proxy.py          ← OpenAI 호환 라우터 프록시 (127.0.0.1:8010 · /v1/models quri-v3 1개 · smart_router_v3 라우팅 재사용)
     │   ├── glimmer_router_filter.py  ← v1.0.1 레거시 코딩 Turn-1 라우팅 필터 (기본 비활성 · 단일 라우팅은 smart_router_v3)
-    │   ├── cua_image_window_filter.py← v1.5.6: 최신 스크린샷 유지 · 루프 가드 · 의도 판별·인용구 마스킹 · UI 트리 경량화 · 도구 스키마 압축 · SSH 우회 차단 · 자문 · 하드스톱 필터
+    │   ├── cua_image_window_filter.py← v1.6.3: 최신 스크린샷 유지 · 루프 가드 · 의도 판별·인용구 마스킹 · UI 트리 경량화 · 도구 스키마 압축 · SSH 우회 차단 · TURN-BRAKE(연속 오류 하드 3회 / 셸 25 / 전체 32 · 주입 전 원본 메시지 판정 · 정확 일치 반복 · timeout 오탐 방지 · 예외 시 fail-closed 도구 잠금) · 턴 호출 로그 필터
     │   └── holo2_worker.py           ← Holo2-4B GUI 좌표 워커 (FastAPI)
     ├── [내장 도구 14개 · → ~/owui_shared/]
     │   ├── 기본 코어 8: ask_glimmer.py · web_tools.py · info_tools.py · mac_status.py
@@ -163,7 +163,7 @@ quri-dist-20261225/
     │   └── 선택 확장 6: image_gen.py · image_edit.py · image_gen_qwen.py · video_gen.py
     │                    koharu_translate.py · python_exec.py
     ├── [영상·업스케일 스크립트]
-    │   ├── run_ltx_25.sh · run_ltx_10eros.sh   → ~/qwen-workspace/ (755 · oMLX 언로드 헬퍼 호출)
+    │   ├── run_ltx_25.sh · run_ltx_10eros.sh   → ~/qwen-workspace/ (755 · oMLX 언로드 헬퍼 호출 · `LTX_LORA`/`LTX_LORA_STRENGTH` 로 anime LoRA 경로 지원)
     │   ├── koharu_job.py · koharu_mcp.py       → ~/qwen-workspace/koharu/ (755)
     │   ├── koharu_config.toml                  → ~/.koharu/config.toml · ~/qwen-workspace/koharu/config.preset.toml
     │   ├── koharu_no_text_cache.json           → ~/qwen-workspace/koharu/no_text_cache.json (빈 스키마)
@@ -173,7 +173,9 @@ quri-dist-20261225/
     │   ├── upscale_image.sh · upscale_video.sh → ~/qwen-workspace/ (755)
     │   ├── upscale_pipe.py · upscale_image.py  → ~/upscalers/
     │   ├── save_bench_results.py               → ~/qwen-workspace/ (755 · oMLX 벤치 결과 JSON+요약 MD 저장)
-    │   └── 벤치결과저장.command                → ~/qwen-workspace/ (755 · 더블클릭 런처)
+    │   ├── 벤치결과저장.command                → ~/qwen-workspace/ (755 · 더블클릭 런처)
+    │   ├── droidpod_batch.py                   → ~/qwen-workspace/ (755 · 선택: 휴대폰 DroidPod MCP 호출을 한 셸로 배치 · --record-pending/sent 중복 전송 차단 · 주소·토큰은 환경변수/토큰 파일로만 · 팩에 실값 없음)
+    │   └── guides/{remote-gui,browser,droidpod,heavy-apps}.md → ~/qwen-workspace/guides/ (읽기 전용 도메인 가이드 4종 · 시스템 프롬프트가 작업 전에 먼저 읽도록 안내)
     ├── [로컬 MCP 서버 2개 · → ~/.quri/servers/]
     │   ├── qwen_local_tools.py           ← server:qwen-local-tools (stdio MCP 서버)
     │   ├── mcpo-config.template.json     ← mcpo 설정 (cua-driver + qwen-local-tools)
@@ -183,7 +185,7 @@ quri-dist-20261225/
     ├── [oMLX 권장 튜닝 템플릿]
     │   ├── settings.template.json       ← 인증 키·모델 경로·MCP 경로·서버 별칭을 제거한 순수 튜닝값 (개인정보 0건)
     │   └── model_settings.template.json ← 모델별 순수 튜닝값 (Qwen4 · Glimmer · text_encoder · gemma-3-12b · Holo2)
-    ├── system_prompt.template.md ← 중립 시스템 프롬프트 템플릿
+    ├── system_prompt.template.md ← 중립 시스템 프롬프트 템플릿 (압축본 6,208자 · 2장 권한·보안 통합 + 4장 560자 도구 선택 요약 + 이전 영상 확인 규칙 · 렌더 시 약 6,700자)
     ├── permission_core.md        ← 권한 기준 문구 + 활성/비활성 도구 목록 (선택 확장 반영해 렌더링)
     └── owui_seed.json            ← 클린 Open WebUI 시드 (함수 3 · 도구 14 · 로컬 서버 2 · 모델 표시 1 + 숨김 14 · 설정 17)
 ```
@@ -234,7 +236,7 @@ quri-dist-20261225/
 ### `--apply` 가 하는 일
 
 1. `~/.quri/secrets.env` 생성/유지 (`chmod 600`), `~/.quri/install.env` 저장
-2. `templates/` 치환 → `~/owui_shared/`(내장 도구 14 + 함수/브리지), `~/qwen-workspace/`(필터·영상 스크립트), `~/images/unload_omlx_all.sh`(755 · oMLX 언로드 헬퍼), `~/upscalers/`(업스케일 파이썬), `~/.quri/servers/`(mcpo 설정·실행 스크립트·`qwen_local_tools.py`), `~/.quri/`(프롬프트·시드) (기존 파일은 `.bak-날짜` 백업)
+2. `templates/` 치환 → `~/owui_shared/`(내장 도구 14 + 함수/브리지), `~/qwen-workspace/`(필터·영상 스크립트·`droidpod_batch.py`·`guides/` 4종), `~/images/unload_omlx_all.sh`(755 · oMLX 언로드 헬퍼), `~/upscalers/`(업스케일 파이썬), `~/.quri/servers/`(mcpo 설정·실행 스크립트·`qwen_local_tools.py`), `~/.quri/`(프롬프트·시드) (기존 파일은 `.bak-날짜` 백업)
 3. oMLX 권장 튜닝 템플릿(`templates/omlx/`) 병합: 기존 `~/.omlx/settings.json`·`model_settings.json` 은 `.bak-날짜` 백업 후 **튜닝 키만** 반영합니다(인증 키 · `model_dir(s)` · `mcp.config_path` · `server_aliases` · `cors_origins` · TLS·로그 경로 · 토큰 등 보존). `model_settings.json` 이 없으면 템플릿으로 생성하고, `settings.json` 이 아직 없으면 oMLX 첫 실행 마법사(모델 폴더·포트·API 키)를 위해 **새로 만들지 않고** `~/.quri/omlx/settings.template.json` 에 보관한 뒤 첫 실행 후 재실행 안내를 출력합니다.
 4. 모델 폴더 심링크: `~/models/<모델명>` → 지정한 실제 폴더
 5. `scripts/register_owui.py --apply --extras <LIST>`: SQLite 일관 백업 → `integrity_check` → 함수 3 · 내장 도구 14 · 로컬 서버 연결 2 · 모델 표시 1(`{{AI_NAME}}` = `smart_router_v3`, 고정 설명 줄 `Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B`) + 숨김 14행 · 설정 upsert · 관리자 `user.settings` 의 `ui.collapseIntermediateSteps=true` 병합 (기본 코어 10개 활성 + 선택 확장 ON/OFF 반영)
@@ -369,6 +371,7 @@ A. `bash scripts/secret_and_privacy_scan.sh .` 를 실행하면 0건인지 검�
   - **스마트 라우터 `v3.2.3` (2026-12-26)** — 수학 + 5영역(논리 퍼즐·과학/통계·계약 충돌·시스템 설계·다중 제약 최적화) 깊은 추론 라우팅 + 영문 수학 문장제 신호(probability·percent·ratio 등, 강한 질문/숫자 2개 이상 결합 시) 추가 · Glimmer 응답 `finish_reason`(length 포함) SSE 전달 · `thinking_budget 4,096` · `temp 1.0` · `max_tokens 6,144` · 응답 `content` 가 없으면 300초 중단/폴백 또는 안내 · QURI thinking 은 동적 배분(`reserve=min(max(max_tokens//4,128),1024)`, `budget=min(4096,max_tokens-reserve)`, `budget<384` 면 OFF) v3.2.1 규칙으로 롤백(답 먼저 지시 제거 · max_tokens 무변경) · Open WebUI `<attached_files>` 메타데이터를 점수화 전에 제거 · 영상 첨부/영상 이어붙이기 작업은 QURI 로 라우팅
   - **LCB 50 실측 신기록 (`v3.2.0` 기준, 2026-12-26)** — **`49/50 (98.0%) · 37분 58초`** (기존 v3 `48/50 · 38분 44초` 대비 `+1문제 · −46.2초`, `abc337_e` 신규 통과, 잘림·폴백·오류 0 · 전 64콜 `temp 1.0` · `max_tokens 6,144` · `thinking_budget 4,096`)
   - **라우터 프록시 · 벤치 저장 · 영상 이어붙이기 (2026-12-26)** — OpenAI 호환 라우터 프록시(`127.0.0.1:8010` · `/v1/models` `quri-v3` 1개 · `templates/quri_v3_proxy.py` + `com.quri.quri-v3-proxy.plist.template`) · oMLX 벤치 결과 저장 스크립트(`templates/save_bench_results.py` · `벤치결과저장.command`) · `generate_video` 업로드 영상 이어붙이기(마지막 프레임 추출 → 연속 생성 → `*-continued.mp4` concat · 가로 `768×512`)와 `10Eros`/`anime` 프롬프트 구체화(`general` 미적용) · `run_ltx_10eros.sh` 해부학·성별 혼선 방지 네거티브 12개 · `glimmer_router_filter` v1.0.1 레거시 필터 비활성(`is_active=0` · `valves.enabled=false`, 단일 라우팅) · oMLX 순수 튜닝 템플릿(`templates/omlx/` · `scripts/apply_omlx_tuning.py` 안전 병합)은 위 2026-12-26 항목
+  - **하네스 v1.6.3 · 압축 프롬프트 · 가이드 · 비전 반환 (2026-12-26 맥미니 배포팩 추가 병합)** — `cua_image_window` **v1.6.3**: TURN-BRAKE 연속 오류 하드 3회 · 셸 25 · 전체 32, 주입 전 원본 메시지로 판정(반복 감지 복구), 반복은 정확 일치만(유사도 제거), timeout 설정값 오탐 방지(exit_code 우선), 브레이커 예외 시 fail-closed 도구 잠금, 턴 호출 로그 `~/qwen-workspace/turn-call-log.jsonl`(도구 이름·횟수만) · 시스템 프롬프트 **압축본**(2장 권한·보안 통합본 + 4장 560자 도구 선택 요약 + 이전 영상 확인 규칙, 도메인 규칙은 도구 설명·가이드로 이동) · **`guides/` 4종**(remote-gui · browser · droidpod · heavy-apps, 읽기 전용 도메인 가이드) · **`droidpod_batch.py`**(휴대폰 DroidPod MCP 배치 헬퍼 · 전송 기록 `--record-pending`/`--record-sent` 로 중복 전송 차단 · 주소·토큰은 플레이스홀더/환경변수) · **`image_show.py`** 결과에 비전 입력(축소 JPEG data URI) 함께 반환 · `run_ltx_25.sh` `LTX_LORA`/`LTX_LORA_STRENGTH` 지원(anime LoRA) · `owui_seed.json` 도구 설명 11곳 슬림화(가이드·출처·권한 안내 추가) + `cua_image_window` 메타 1.6.3
   - `cua_image_window` **v1.6.2** — 2단계 턴 서킷 브레이커 `[TURN-BRAKE]` Soft→Hard · `~/.open-webui/uploads` 전체 나열 차단 `SCOPE_VIOLATION` · 도구 출력 3,000자 초과 Head/Tail 다이제스트 · provider_batch 언랩·UI 트리 슬림
   - `koharu_translate` **v1.0.3** — Koharu 0.128.0 만화 번역 래퍼: oMLX 전체 언로드 → detect·OCR·inpaint → Glimmer 번역 → PNG → 재로드 · 0블록 해시 캐시 `no_text_cache.json` + `koharu_job.py`·`koharu_mcp.py`·`koharu_config.toml`(→ `~/.koharu/config.toml`)
   - `personal_search` — `search_personal_files` 개인 파일·메모 통합 검색 v1.1.0 · 차단 경로 제외 · 루트별 TCC 타임아웃

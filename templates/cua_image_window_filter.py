@@ -1,7 +1,7 @@
 """
 title: Cua Image Window
-description: 최신 스크린샷 N장 유지, Cua 반복 실패([LOOP-GUARD]) + 동일 ui_tree_revision 재스냅샷 차단, 크롬 원격 단축키([CRD-SHORTCUT-GUARD]), SSH 사전 점검([SSH-PREFLIGHT]), 셸 실패 루프 2회 경고 → 3회 글리머 강제 자문([GLIMMER-CONSULT]) → 하드캡 중단([HARD-STOP], tool_choice=none + tools 제거), UI 트리 슬라이딩 윈도우·1요소 1줄 경량 직렬화, [USER-INTENT-LOCK] tail 원문 고정 + 인용구 마스킹·4상태 의도 판별([READ-ONLY-GUARD]/[NO-SEND-GUARD]) 소프트 가드, get_window_state 도구 설명에 비GUI 오호출 방지 경계 1줄을 멱등 추가, 대형 도구 스키마(tool_get_window_state_post·tool_list_windows_post) 장황한 설명을 핵심 계약 보존 압축, tool_type_text_post 도구 설명과 메신저 문맥 tail에 긴 한글·여러 줄 pbcopy→⌘V·이미지 osascript PNGf→⌘V(modifiers 배열) 붙여넣기 규칙([MESSENGER-PASTE-GUARD])을 멱등 추가, [SSH-PREFLIGHT] TCP 22 실패 시 CRD/GUI 우회를 금지, v1.6.0 극한 하네스: 2단계 턴 서킷 브레이커([TURN-BRAKE] Soft→Hard — terminal_flag/연속 오류/반복/턴내 압축/호출 예산, Hard는 tool_choice=none+tools 제거+callable 단락 스텁), ~/.open-webui/uploads 전체 나열 실행 전 차단([TOOL-ENVELOPE] SCOPE_VIOLATION), 도구 출력 3,000자 초과 Head 1,200+Tail 1,500 다이제스트(/tmp/quri_logs 오프로드), v1.6.1 라이브 실측 수정: Open WebUI 0.14 provider_batch 도구 결과 JSON 앵벨로프({"results":[{...,"output":[{"type":"input_text","text":...}]}]}) 언랩 + input_text/output_text 파트·중첩 읽기로 TURN-BRAKE 라이브 발동 복구, 이미지 첨부 user 메시지도 텍스트가 있으면 턴 경계 인정([USER-INTENT-LOCK] 복구), v1.6.2 교차 검토 반영: provider_batch로 감싸진 get_window_state 출력 언랩→UI 트리 슬림→재래핑(이전 스냅샷 app= 이름 복구) + dict/list 엔벨로프·앞단 가드 문구 언랩 + 배치 개별 호출/오류 카운트 + 일반 로그·소스의 "retryable": false 오탐 방지 + 턴 경계 기준 일원화 Open WebUI Filter.
-version: 1.6.2
+description: 최신 스크린샷 N장 유지, Cua 반복 실패([LOOP-GUARD]) + 동일 ui_tree_revision 재스냅샷 차단, 크롬 원격 단축키([CRD-SHORTCUT-GUARD]), SSH 사전 점검([SSH-PREFLIGHT]), 셸 실패 루프 2회 경고 → 3회 글리머 강제 자문([GLIMMER-CONSULT]) → 하드캡 중단([HARD-STOP], tool_choice=none + tools 제거), UI 트리 슬라이딩 윈도우·1요소 1줄 경량 직렬화, [USER-INTENT-LOCK] tail 원문 고정 + 인용구 마스킹·4상태 의도 판별([READ-ONLY-GUARD]/[NO-SEND-GUARD]) 소프트 가드, get_window_state 도구 설명에 비GUI 오호출 방지 경계 1줄을 멱등 추가, 대형 도구 스키마(tool_get_window_state_post·tool_list_windows_post) 장황한 설명을 핵심 계약 보존 압축, tool_type_text_post 도구 설명과 메신저 문맥 tail에 긴 한글·여러 줄 pbcopy→⌘V·이미지 osascript PNGf→⌘V(modifiers 배열) 붙여넣기 규칙([MESSENGER-PASTE-GUARD])을 멱등 추가, [SSH-PREFLIGHT] TCP 22 실패 시 CRD/GUI 우회를 금지, v1.6.0 극한 하네스: 2단계 턴 서킷 브레이커([TURN-BRAKE] Soft→Hard — terminal_flag/연속 오류/반복/턴내 압축/호출 예산, Hard는 tool_choice=none+tools 제거+callable 단락 스텁), ~/.open-webui/uploads 전체 나열 실행 전 차단([TOOL-ENVELOPE] SCOPE_VIOLATION), 도구 출력 3,000자 초과 Head 1,200+Tail 1,500 다이제스트(/tmp/quri_logs 오프로드), v1.6.1 라이브 실측 수정: Open WebUI 0.14 provider_batch 도구 결과 JSON 앵벨로프({"results":[{...,"output":[{"type":"input_text","text":...}]}]}) 언랩 + input_text/output_text 파트·중첩 읽기로 TURN-BRAKE 라이브 발동 복구, 이미지 첨부 user 메시지도 텍스트가 있으면 턴 경계 인정([USER-INTENT-LOCK] 복구), v1.6.2 교차 검토 반영: provider_batch로 감싸진 get_window_state 출력 언랩→UI 트리 슬림→재래핑(이전 스냅샷 app= 이름 복구) + dict/list 엔벨로프·앞단 가드 문구 언랩 + 배치 개별 호출/오류 카운트 + 일반 로그·소스의 "retryable": false 오탐 방지 + 턴 경계 기준 일원화, v1.6.3 클로드 검토 반영: TURN-BRAKE를 주입 전 원본 메시지로 판정([USER-INTENT-LOCK] 주입이 반복 감지를 무력화하던 결함 수정) + TURN-BRAKE 반복은 정확 일치만(유사도 제거) + timeout 설정값 오탐 수정(exit_code 우선) + 브레이커 예외 시 fail-closed 도구 잠금 Open WebUI Filter.
+version: 1.6.3
 """
 
 from __future__ import annotations
@@ -102,14 +102,14 @@ _SHELL_TOOL_RE = re.compile(
 _SHELL_FAIL_RE = re.compile(
     r"(?i)(exit_code\s*[:=]\s*[1-9]\d*|exit\s+status\s+[1-9]\d*|"
     r"connection\s+reset|permission\s+denied|connection\s+refused|"
-    r"operation\s+timed\s+out|timed?\s*out|no\s+route\s+to\s+host|"
+    r"timed\s+out|timeout\s+(?:expired|exceeded|error)|no\s+route\s+to\s+host|"
     r"credential\s+files\s+are\s+blocked|command\s+not\s+found|"
     r"no\s+such\s+file\s+or\s+directory|authentication\s+failed|host\s+key\s+verification\s+failed)"
 )
 
 # 가드 블록 전체 제거용 (단일행·멀티라인 모두 정규화 시 배제)
 _ALL_GUARD_BLOCK_RE = re.compile(
-    r"\n?\[(?:SHELL-LOOP-GUARD|LOOP-GUARD|CRD-SHORTCUT-GUARD|SSH-PREFLIGHT|GLIMMER-CONSULT|HARD-STOP)\][\s\S]*?(?=\n\[(?:SHELL-LOOP-GUARD|LOOP-GUARD|CRD-SHORTCUT-GUARD|SSH-PREFLIGHT|GLIMMER-CONSULT|HARD-STOP)\]|\Z)"
+    r"\n?\[(?:SHELL-LOOP-GUARD|LOOP-GUARD|CRD-SHORTCUT-GUARD|SSH-PREFLIGHT|GLIMMER-CONSULT|HARD-STOP|USER-INTENT-LOCK|READ-ONLY-GUARD|NO-SEND-GUARD|TURN-BRAKE|MESSENGER-PASTE-GUARD)\][\s\S]*?(?=\n\[(?:SHELL-LOOP-GUARD|LOOP-GUARD|CRD-SHORTCUT-GUARD|SSH-PREFLIGHT|GLIMMER-CONSULT|HARD-STOP|USER-INTENT-LOCK|READ-ONLY-GUARD|NO-SEND-GUARD|TURN-BRAKE|MESSENGER-PASTE-GUARD)\]|\Z)"
 )
 
 # 결과/명령 정규화용 노이즈 패턴
@@ -526,6 +526,10 @@ def _normalize_tool_result(text: str) -> str:
 
 def _is_shell_failure(raw_text: str) -> bool:
     cleaned = _ALL_GUARD_BLOCK_RE.sub("", raw_text or "")
+    # v1.6.3: exit_code가 명시돼 있으면 그것이 우선한다(성공 출력 속 "timeout" 설정값 오탐 방지).
+    m = re.search(r"(?m)^\s*exit_code\s*[:=]\s*(-?\d+)", cleaned)
+    if m:
+        return int(m.group(1)) != 0
     return bool(_SHELL_FAIL_RE.search(cleaned))
 
 
@@ -2177,16 +2181,44 @@ def _turn_brake_state_key(metadata: Any) -> str:
     return "default"
 
 
+_TURN_CALL_LOG = Path.home() / "qwen-workspace" / "turn-call-log.jsonl"
+
+
+def _log_turn_calls(state_key: str, info: dict[str, Any]) -> None:
+    """턴별 도구 호출 로그(JSONL). 도구 이름·횟수만 남기고 인자·내용·토큰은 남기지 않는다."""
+    try:
+        state = _TURN_BRAKE_STATE.get(state_key) or {}
+        marker = (info.get("boundary"), info.get("total_calls"))
+        if state.get("last_logged_marker") == marker:
+            return
+        state["last_logged_marker"] = marker
+        rec = {
+            "ts": int(time.time()),
+            "chat": hashlib.sha256(str(state_key).encode()).hexdigest()[:12],
+            "total": info.get("total_calls"),
+            "shell": info.get("shell_calls"),
+            "tools": info.get("tool_counts") or {},
+            "consecutive_errors": info.get("consecutive_errors"),
+            "soft": bool(info.get("soft")),
+            "hard": bool(info.get("hard")),
+        }
+        _TURN_CALL_LOG.parent.mkdir(parents=True, exist_ok=True)
+        with open(_TURN_CALL_LOG, "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+
+
 def _evaluate_turn_brake(
     messages: list[Any],
     state_key: str,
     soft_errors: int = 2,
-    hard_errors: int = 4,
+    hard_errors: int = 3,
     repeat_limit: int = 3,
-    soft_shell: int = 6,
-    soft_total: int = 10,
-    hard_shell: int = 10,
-    hard_total: int = 16,
+    soft_shell: int = 15,
+    soft_total: int = 20,
+    hard_shell: int = 25,
+    hard_total: int = 32,
     soft_compactions: int = 1,
     hard_compactions: int = 2,
 ) -> dict[str, Any] | None:
@@ -2289,13 +2321,10 @@ def _evaluate_turn_brake(
     for a in actions:
         if (
             a["name"] == last["name"]
-            and (
-                a["norm_sig"] == last["norm_sig"]
-                or (a["is_shell"] and last["is_shell"] and _shell_sig_similar(a["norm_sig"], last["norm_sig"]))
-            )
+            and a["norm_sig"] == last["norm_sig"]
             and a["norm_result"] == last["norm_result"]
         ):
-            # 동일·유사 인자 + 동일 결과 = 무진전 반복(결과가 달라 진전이 있으면 세지 않는다)
+            # v1.6.3: 동일 인자(정확 일치) + 동일 결과만 무진전 반복으로 센다(유사도 비교는 좌표 다른 탭 오탐이라 제거)
             repeat_count += 1
     terminal_flag = any(a["terminal"] for a in actions)
     # v1.6.1: terminal 결과 뒤에 도구가 한 번이라도 더 호출됐으면 Hard(재호출 결과가 또 terminal이어도 성립).
@@ -2326,10 +2355,14 @@ def _evaluate_turn_brake(
         state["soft_fired"] = True
     if hard:
         state["hard_stopped"] = True
+    tool_counts: dict[str, int] = {}
+    for a in actions:
+        tool_counts[a["name"]] = tool_counts.get(a["name"], 0) + 1
     return {
         "soft": soft or hard,
         "hard": hard,
         "total_calls": total_calls,
+        "tool_counts": tool_counts,
         "shell_calls": shell_calls,
         "consecutive_errors": consecutive_errors,
         "repeat_count": repeat_count,
@@ -2492,12 +2525,12 @@ class Filter:
         # v1.6.0: 극한 하네스 — 2단계 턴 서킷 브레이커 / 경로 스코프 차단 / 도구 출력 다이제스트
         turn_brake_enabled: bool = Field(default=True, description="2단계 턴 서킷 브레이커([TURN-BRAKE] Soft→Hard) 활성화")
         turn_brake_soft_errors: int = Field(default=2, ge=2, le=8, description="Soft: 연속 오류/빈 결과 임계치")
-        turn_brake_hard_errors: int = Field(default=4, ge=2, le=12, description="Hard: 연속 오류/빈 결과 임계치")
+        turn_brake_hard_errors: int = Field(default=3, ge=2, le=12, description="Hard: 연속 오류/빈 결과 임계치")
         turn_brake_repeat: int = Field(default=3, ge=2, le=10, description="Soft: 동일·유사 도구 호출 반복 임계치")
-        turn_brake_soft_shell: int = Field(default=6, ge=2, le=20, description="Soft: 턴 내 셸 호출 임계치")
-        turn_brake_soft_total: int = Field(default=10, ge=2, le=30, description="Soft: 턴 내 전체 도구 호출 임계치")
-        turn_brake_hard_shell: int = Field(default=10, ge=2, le=30, description="Hard: 턴 내 셸 호출 임계치")
-        turn_brake_hard_total: int = Field(default=16, ge=2, le=50, description="Hard: 턴 내 전체 도구 호출 임계치")
+        turn_brake_soft_shell: int = Field(default=15, ge=2, le=20, description="Soft: 턴 내 셸 호출 임계치")
+        turn_brake_soft_total: int = Field(default=20, ge=2, le=30, description="Soft: 턴 내 전체 도구 호출 임계치")
+        turn_brake_hard_shell: int = Field(default=25, ge=2, le=30, description="Hard: 턴 내 셸 호출 임계치")
+        turn_brake_hard_total: int = Field(default=32, ge=2, le=50, description="Hard: 턴 내 전체 도구 호출 임계치")
         turn_brake_soft_compactions: int = Field(default=1, ge=1, le=5, description="Soft: 턴 내 압축 발생 임계치")
         turn_brake_hard_compactions: int = Field(default=2, ge=1, le=8, description="Hard: 턴 내 압축 발생 임계치")
         scope_guard_enabled: bool = Field(default=True, description="도구 실행 전 ~/.open-webui/uploads 전체 나열 차단(SCOPE_VIOLATION)")
@@ -2645,7 +2678,7 @@ class Filter:
             return out
         return {**out, "messages": new_msgs}
 
-    def _post_guards(self, out: dict, metadata: Any = None) -> dict:
+    def _post_guards(self, out: dict, metadata: Any = None, raw_messages: Any = None) -> dict:
         """모든 가드 경로(조기 반환 포함)에서 같은 rev 재스냅샷 가드와 [USER-INTENT-LOCK]을 적용한다."""
         try:
             dup = _same_rev_snapshot_guard(out.get("messages") or [])
@@ -2668,9 +2701,9 @@ class Filter:
         except Exception:
             pass
         try:
-            out = self._apply_turn_brake(out, metadata)
-        except Exception:
-            pass
+            out = self._apply_turn_brake(out, metadata, raw_messages=raw_messages)
+        except Exception as exc:  # v1.6.3: fail-closed
+            out = self._turn_brake_fail_closed(out, metadata, exc)
         return out
 
     def _apply_turn_brake_hard(self, out: dict, target_index: int) -> dict:
@@ -2687,7 +2720,21 @@ class Filter:
         new_messages[target_index] = _append_text_to_msg(target, TURN_BRAKE_HARD_MESSAGE)
         return {**out, "messages": new_messages}
 
-    def _apply_turn_brake(self, out: dict, metadata: Any = None) -> dict:
+    def _turn_brake_fail_closed(self, out: dict, metadata: Any, exc: Exception) -> dict:
+        """v1.6.3: 브레이커 판정 예외 시 조용히 통과하지 않고 로그 + 도구 잠금(fail-closed)."""
+        print(f"[TURN-BRAKE] evaluate failed, locking tools: {type(exc).__name__}: {exc}", file=sys.stderr)
+        messages = out.get("messages")
+        if isinstance(messages, list) and messages:
+            out = self._apply_turn_brake_hard(out, len(messages) - 1)
+        out = {**out, "tool_choice": "none"}
+        out.pop("tools", None)
+        try:
+            _install_halted_tool_stubs(metadata)
+        except Exception:
+            pass
+        return out
+
+    def _apply_turn_brake(self, out: dict, metadata: Any = None, raw_messages: Any = None) -> dict:
         """v1.6.0 2단계 턴 서킷 브레이커: Soft는 tail 유도 1회, Hard는 도구 비활성 + callable 단락 스텁."""
         if not getattr(self.valves, "turn_brake_enabled", True):
             return out
@@ -2696,24 +2743,26 @@ class Filter:
             return out
         state_key = _turn_brake_state_key(metadata)
         try:
+            # v1.6.3: 가드 주입 전 원본 메시지로 판정한다(주입 태그가 결과 비교를 오염시키는 결함 수정).
             info = _evaluate_turn_brake(
-                messages,
+                raw_messages if isinstance(raw_messages, list) and raw_messages else messages,
                 state_key,
                 soft_errors=int(getattr(self.valves, "turn_brake_soft_errors", 2)),
-                hard_errors=int(getattr(self.valves, "turn_brake_hard_errors", 4)),
+                hard_errors=int(getattr(self.valves, "turn_brake_hard_errors", 3)),
                 repeat_limit=int(getattr(self.valves, "turn_brake_repeat", 3)),
-                soft_shell=int(getattr(self.valves, "turn_brake_soft_shell", 6)),
-                soft_total=int(getattr(self.valves, "turn_brake_soft_total", 10)),
-                hard_shell=int(getattr(self.valves, "turn_brake_hard_shell", 10)),
-                hard_total=int(getattr(self.valves, "turn_brake_hard_total", 16)),
+                soft_shell=int(getattr(self.valves, "turn_brake_soft_shell", 15)),
+                soft_total=int(getattr(self.valves, "turn_brake_soft_total", 20)),
+                hard_shell=int(getattr(self.valves, "turn_brake_hard_shell", 25)),
+                hard_total=int(getattr(self.valves, "turn_brake_hard_total", 32)),
                 soft_compactions=int(getattr(self.valves, "turn_brake_soft_compactions", 1)),
                 hard_compactions=int(getattr(self.valves, "turn_brake_hard_compactions", 2)),
             )
-        except Exception:
-            return out
+        except Exception as exc:
+            return self._turn_brake_fail_closed(out, metadata, exc)
         if not info:
             return out
         state = _TURN_BRAKE_STATE.get(state_key) or {}
+        _log_turn_calls(state_key, info)
         target_idx = len(messages) - 1
         if info["hard"]:
             out = self._apply_turn_brake_hard(out, target_idx)
@@ -2812,6 +2861,7 @@ class Filter:
         if not isinstance(body, dict) or not getattr(self.valves, "enabled", True):
             return body
 
+        raw_messages = body.get("messages")  # v1.6.3: 주입 전 원본(TURN-BRAKE 판정용)
         placeholder = getattr(self.valves, "placeholder", None) or "[이전 스크린샷 생략됨]"
         # v1.5.5: tool_type_text_post 설명에 메신저 pbcopy→⌘V 규칙(멱등) → v1.5.4: 대형 cua-driver 도구 스키마 설명 압축(멱등) → v1.5.2: 경계 1줄 추가
         out = _apply_type_text_paste_rule(body)
@@ -2871,7 +2921,7 @@ class Filter:
             analysis = None
 
         if not analysis:
-            return self._post_guards(out, md)
+            return self._post_guards(out, md, raw_messages=raw_messages)
 
         target_idx = analysis["target_index"]
 
@@ -2903,7 +2953,7 @@ class Filter:
             out = self._apply_tag_once(out, target_idx, HARD_STOP_TAG, stop_msg)
             out = {**out, "tool_choice": "none"}
             out.pop("tools", None)
-            return self._post_guards(out, md)
+            return self._post_guards(out, md, raw_messages=raw_messages)
 
         # 3-c) fail_streak >= 3 (또는 설정 임계치): 서버가 직접 Glimmer 자문 주입
         if (
@@ -2916,11 +2966,11 @@ class Filter:
                 chat_id = str((__metadata__ or {}).get("chat_id") or "default")
                 consult_block = await self._run_forced_glimmer_consult(analysis, chat_id)
                 out = self._apply_tag_once(out, target_idx, GLIMMER_CONSULT_TAG, consult_block)
-            return self._post_guards(out, md)
+            return self._post_guards(out, md, raw_messages=raw_messages)
 
         # 3-d) fail_streak == 2 또는 exact_streak == 2: 1차 경고
         if analysis["is_shell"] and max(eff_fail, analysis["exact_streak"]) >= self.valves.shell_warn_streak:
             warn_msg = SHELL_LOOP_WARN_TEMPLATE.format(streak=max(eff_fail, analysis["exact_streak"]))
             out = self._apply_tag_once(out, target_idx, SHELL_LOOP_GUARD_TAG, warn_msg)
 
-        return self._post_guards(out, md)
+        return self._post_guards(out, md, raw_messages=raw_messages)

@@ -255,16 +255,37 @@
 - 검증: `secret_and_privacy_scan.sh` **0 hits**(files_scanned=67 · forbidden_literals=25) · `SHA256SUMS.txt` **58/58** · `verify.sh --pack-only` **PASS=118 WARN=0 FAIL=0** · `bash -n` 13/13 · `py_compile` 31/31 · `install.sh --dry-run`(temp HOME) rc=0(렌더 44개 OK) · 격리 모의 설치 4종(`--extras none` / `image_gen,video_gen` / `all` / `1,4`) install rc=0 · verify **PASS=177 WARN=2 FAIL=0**(샌드박스 경고 2: oMLX settings.json 없음 · 모델 프리셋 누락).
 - 파일 수 65개, 압축(`quri-dist-20261225.tar.gz`) 3,103,423 B, SHA-256 `bcf0eb366f13211c402a99dadab3cb4d6cb4a3d57ab97867c8bc548d0a459d92` (tar 소유자 `root/wheel` · Release `v2026.12.25` 첨부 교체).
 
+### 배포팩 7판 개편 — 하네스 v1.6.3 · 압축 프롬프트 · guides · image_show 비전 입력 (2026-12-26 추가 병합)
+- **`cua_image_window` Filter v1.6.2 → v1.6.3** (`templates/cua_image_window_filter.py` · `owui_seed.json` 메타·manifest 1.6.3 동기화)
+  - **TURN-BRAKE 임계치 완화** — 연속 오류 하드 4 → **3회** · Soft 셸 6 → **15** · Soft 전체 10 → **20** · Hard 셸 10 → **25** · Hard 전체 16 → **32** (`valves` 기본값·필드 `ge/le` 동일).
+  - **반복 감지 복구** — TURN-BRAKE 를 가드 주입 **전 원본 메시지**(`raw_messages`)로 판정(`[USER-INTENT-LOCK]` 주입이 반복 감지를 무력화하던 결함 수정). 무진전 반복은 **정확 일치만**(`norm_sig` 동일 · 유사도 비교 제거 — 좌표만 다른 탭 오탐 방지; 셸 실패 streak 유사도는 유지).
+  - **timeout 오탐 방지** — 도구 결과에 `exit_code` 가 있으면 그것을 우선 해석(성공 출력 속 `timeout` 설정값을 오류로 보던 문제).
+  - **예외 시 fail-closed** — 브레이커 판정 예외를 통과시키지 않고 로그 + `tool_choice=none` + `tools` 제거 + 도구 잠금(`_turn_brake_fail_closed`).
+  - **턴 호출 로그** — `~/qwen-workspace/turn-call-log.jsonl` 에 턴별 도구 이름·횟수·연속 오류·Soft/Hard 만 기록(인자·내용·토큰 없음, chat id 해시).
+- **시스템 프롬프트 압축본** (`templates/system_prompt.template.md` 6,208자 · 렌더 시 약 6,700자 · `{{PERMISSION_SECTION}}` · `{{AI_NAME}}` · `{{USER_NAME}}` · `{{USER_ADDRESS}}`)
+  - 2장을 **권한·보안 통합본**으로(다른 장·도구 설명·가이드와 충돌하면 2장 우선 · 공통 판단 기준 · 전송 직접 지정 예외를 "이번 채팅에서 수신자와 전문을 둘 다 직접 적은 전송"으로 축소).
+  - 4장을 **560자 도구 선택 요약**으로 축소 — 도메인별 상세 규칙은 **도구 설명 11곳**(`web_fetch` · `find_ui_coord` · `show_image` · `edit_image` · `run_python` · `youtube_transcript` · `read_pdf` · `get_weather` · `get_exchange_rate` · `koharu_translate` · `search_personal_files`)과 **`guides/` 4종**으로 이동.
+  - **이전 영상 확인 규칙** 추가 — 사용자가 이전에 만든·보낸 영상을 언급하면 추측하지 않고 `~/images/` 의 해당 영상 시작·중간·끝 프레임 콘택트시트를 `~/qwen-workspace/` 에 저장한 뒤 `image_show(local_path=...)` 로 확인.
+- **`templates/guides/` 4종 신규** (→ `~/qwen-workspace/guides/`, 읽기 전용 도메인 가이드)
+  - `remote-gui.md`(원격 GUI 루프 방지 예산 · `open -a`/`osascript` 우선 · 단계 목록 승인) · `browser.md`(CUA 조작 순서 · `find_ui_coord` · 드롭다운·스크롤 · 읽기 요청 시 입력·전송 금지) · `droidpod.md`(휴대폰 DroidPod 배치 헬퍼 · wake→tree 순서 · 전송 전 `--record-pending` · 메신저 대리 발화 접두어) · `heavy-apps.md`(무거운 로컬 앱은 승인된 언로드 래퍼만).
+- **`templates/droidpod_batch.py` 신규** (→ `~/qwen-workspace/`, 755 · 선택) — 휴대폰 DroidPod MCP 호출을 한 셸 호출로 배치 실행(stdin JSON 배열 · `--status`), `--record-pending`/`--record-sent` 전송 기록(해시만 · `BLOCKED duplicate send` 재전송 차단 · `--force`). 주소·토큰은 `DROIDPOD_MCP_URL` · `DROIDPOD_TOKEN_FILE` 환경변수/토큰 파일로만 — 팩에는 플레이스홀더(`https://<your-droidpod-host>/mcp`)만.
+- **`image_show.py` 비전 입력 반환** — 표시한 이미지(축소 JPEG 1280px · q82 data URI)를 도구 결과에 함께 반환해 모델이 직접 보고 설명할 수 있게 함(도구 설명 `show_image` 에도 반영).
+- **`run_ltx_25.sh` LoRA 지원** — `LTX_LORA`/`LTX_LORA_STRENGTH`(기본 1.0) 가 있으면 `--lora` 로 전달(anime 모드 LoRA 경로 · 없으면 순정). `video_gen.py` 의 anime 모드가 넘기는 `LTX_LORA` 를 실제로 쓰도록 연결.
+- **`install.sh` · `verify.sh` 연결** — 렌더 대상 5개 추가(`droidpod_batch.py` 755 + `guides/*.md` 4종, 렌더 49개) · `verify.sh` 필수 파일에 5개 추가 · `-- 1c` 에 `cua_image_window` 1.6.3 · guides/스펙 정합성 추가 · **`-- 1d`** 신설(프롬프트 압축 길이 · 플레이스홀더 · 이전 영상 규칙 · cua 1.6.3 토큰 · guides 4종 · droidpod_batch 플레이스홀더 · run_ltx_25 LoRA) · DB 검증 `cua_image_window` 1.6.3 · `find_ui_coord` 스펙 길이 1,209.
+- 문서: `README.md`(팩 구성·상세 안내·변경 이력 요약) · `CHANGELOG.md` · `VERIFY_REPORT.txt` [13] 추가.
+- 검증(최종 상태): `secret_and_privacy_scan.sh` **0 hits**(files_scanned=72 · forbidden_literals=25) · `SHA256SUMS.txt` **63/63** · `verify.sh --pack-only` **PASS=125 WARN=0 FAIL=0** · `bash -n` 13/13 · `py_compile` 32/32 · `install.sh --dry-run`(temp HOME) rc=0(렌더 49개 OK · 플레이스홀더 잔존 0) · 격리 모의 설치 4종(`--extras none` / `image_gen,video_gen` / `all` / `1,4`) install rc=0 · verify **PASS=190 WARN=2 FAIL=0**(샌드박스 경고 2: oMLX settings.json 없음 · 모델 프리셋 누락).
+- 미실시: 클린 macOS 실기에서 Open WebUI·oMLX 실동작 확인은 샌드박스에서 수행하지 않음(정적·모의 검증만).
+
 ---
 
 ## 버전 요약
 
 | 구성 요소 | 변천 |
 |---|---|
-| `cua_image_window` Filter | v1.0.0 → v1.1.0 → v1.2.0 → v1.3.0 → v1.4.0 → v1.4.1 → v1.5.0 → v1.5.1 → v1.5.2 → v1.5.3 → v1.5.4 → v1.5.5 → v1.5.6 → v1.6.0 → v1.6.1 → **v1.6.2** |
+| `cua_image_window` Filter | v1.0.0 → v1.1.0 → v1.2.0 → v1.3.0 → v1.4.0 → v1.4.1 → v1.5.0 → v1.5.1 → v1.5.2 → v1.5.3 → v1.5.4 → v1.5.5 → v1.5.6 → v1.6.0 → v1.6.1 → v1.6.2 → **v1.6.3** |
 | `smart_router_v3` Pipe | v3.1.1 → v3.1.2 → v3.1.3 → v3.2.0 → v3.2.1 → v3.2.2 → **v3.2.3** |
 | `glimmer_router_filter` (레거시) | v1.0.0 → **v1.0.1** (기본 비활성 · 단일 라우팅은 `smart_router_v3`) |
 | `koharu_translate` 도구 | v1.0.0 → v1.0.1 → v1.0.2 → **v1.0.3** |
 | `personal_search` 도구 | v1.0.0 → **v1.1.0** |
 | 메모리 가드 | 3계층(pinned_rules Tier1 + 스냅샷 Tier2 + 해시 가드) |
-| 배포팩(`quri-dist`) | 초판 → `설치시작.command` → 14/14 완전체 → v1.5.3 → v3.1.2/3.1.3 → 6판 → 7판(2026-12-25) → **7판 개편(2단계 설정: 기본 코어 10 + 선택 확장 6)** → 모델 다운로드 보조 메뉴·install.sh 연동 → qwen-omni-q8 자동 조립·공개 HF LoRA 3종 자동 다운로드 → oMLX 순수 튜닝 템플릿 안전 병합 → 2배 업스케일 적용 범위 문서화 → 모델 표시명 `{{AI_NAME}}`(v3 접미사 제거) → 라우터 v3.2.3 · 프록시 · 벤치 저장 · 영상 이어붙이기 |
+| 배포팩(`quri-dist`) | 초판 → `설치시작.command` → 14/14 완전체 → v1.5.3 → v3.1.2/3.1.3 → 6판 → 7판(2026-12-25) → **7판 개편(2단계 설정: 기본 코어 10 + 선택 확장 6)** → 모델 다운로드 보조 메뉴·install.sh 연동 → qwen-omni-q8 자동 조립·공개 HF LoRA 3종 자동 다운로드 → oMLX 순수 튜닝 템플릿 안전 병합 → 2배 업스케일 적용 범위 문서화 → 모델 표시명 `{{AI_NAME}}`(v3 접미사 제거) → 라우터 v3.2.3 · 프록시 · 벤치 저장 · 영상 이어붙이기 → 하네스 v1.6.3 · 압축 프롬프트 · guides 4종 · droidpod_batch · image_show 비전 입력 |

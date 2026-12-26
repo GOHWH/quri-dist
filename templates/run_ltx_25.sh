@@ -35,14 +35,16 @@ LOCK_FILE="$HOME/images/.image-edit.lock"
 UPSCALE="${UPSCALE:-1}"        # 1 = ltx 종료 뒤 2x post-upscale (Spandrel 2xNomosUni) under the same lock
 LTX2_COMPUTE_DTYPE="${LTX2_COMPUTE_DTYPE:-float16}"
 DRY_RUN="${DRY_RUN:-0}"
+LTX_LORA="${LTX_LORA:-}"          # anime 모드: LoRA 파일 경로 (AI_SSD). 비우면 순정
+LTX_LORA_STRENGTH="${LTX_LORA_STRENGTH:-1.0}"
 export LTX2_COMPUTE_DTYPE
 
 mkdir -p "$HOME/images"
 
-python3 - "$LOCK_FILE" "$CHAT_MODEL_ID" "$PROMPT" "$EXTEND_PROMPT" "$OUT" "$HEIGHT" "$WIDTH" "$FRAMES" "$FPS" "$EXTEND_FRAMES" "$MODEL_DIR" "$UPSCALE" "$LTX2_COMPUTE_DTYPE" "$DRY_RUN" << 'PY'
+python3 - "$LOCK_FILE" "$CHAT_MODEL_ID" "$PROMPT" "$EXTEND_PROMPT" "$OUT" "$HEIGHT" "$WIDTH" "$FRAMES" "$FPS" "$EXTEND_FRAMES" "$MODEL_DIR" "$UPSCALE" "$LTX2_COMPUTE_DTYPE" "$DRY_RUN" "$LTX_LORA" "$LTX_LORA_STRENGTH" << 'PY'
 import fcntl, os, subprocess, sys, time, urllib.error, urllib.request
 
-lock_path, model_id, prompt, ext_prompt, out, h, w, frames, fps, ext_frames, model_dir, upscale_flag, compute_dtype, dry_run = sys.argv[1:]
+lock_path, model_id, prompt, ext_prompt, out, h, w, frames, fps, ext_frames, model_dir, upscale_flag, compute_dtype, dry_run, ltx_lora, ltx_lora_strength = sys.argv[1:]
 ext_frames_i = int(ext_frames)
 # Safety: an empty/whitespace EXTEND_PROMPT falls back to the stage-1 prompt.
 ext_prompt = (ext_prompt or "").strip() or prompt
@@ -60,7 +62,7 @@ cmd1 = [
     "--distilled", "--low-ram",
     "-H", str(h), "-W", str(w), "-f", str(frames), "--frame-rate", str(fps),
     "--prompt", prompt,
-] + (["--image", os.environ["LTX_IMAGE"]] if os.environ.get("LTX_IMAGE") else []) + [
+] + (["--lora", ltx_lora, str(ltx_lora_strength)] if ltx_lora else []) + (["--image", os.environ["LTX_IMAGE"]] if os.environ.get("LTX_IMAGE") else []) + [
     "-o", stage1_out,
 ]
 
@@ -147,7 +149,7 @@ while True:
 
 tmp_part1 = None
 try:
-    # Holo2-4B-4bit worker (127.0.0.1:8766) best-effort unload (ignore failure/timeout)
+    # Holo2-4B-4bit worker (127.0.0.1:{{HOLO2_PORT}}) best-effort unload (ignore failure/timeout)
     try:
         holo2_req = urllib.request.Request("http://127.0.0.1:{{HOLO2_PORT}}/unload", data=b"", method="POST")
         with urllib.request.urlopen(holo2_req, timeout=3.5) as holo2_resp:

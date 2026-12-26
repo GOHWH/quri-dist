@@ -4,6 +4,8 @@ description: Display an EXISTING image (web image URL, this Mac's generated-imag
 """
 
 import asyncio
+import base64
+import io
 import http.client
 import ipaddress
 import os
@@ -215,6 +217,25 @@ class Tools:
         stamp = time.strftime("%Y%m%d-%H%M%S")
         return f"show-{stamp}-{secrets.token_hex(3)}.{ext}"
 
+    def _vision_data_uri(self, path: Path) -> str:
+        """Return a bounded JPEG data URI so the model can inspect the image."""
+        try:
+            from PIL import Image
+            with Image.open(path) as img:
+                img.seek(0)
+                rgb = img.convert("RGB")
+                rgb.thumbnail((1280, 1280))
+                buf = io.BytesIO()
+                rgb.save(buf, format="JPEG", quality=82, optimize=True)
+                data = buf.getvalue()
+            return "data:image/jpeg;base64," + base64.b64encode(data).decode("ascii")
+        except Exception:
+            data = path.read_bytes()
+            if len(data) > 2 * 1024 * 1024:
+                raise
+            mime = {"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "webp": "image/webp", "avif": "image/avif", "bmp": "image/bmp"}[self._validate_image_file(path)]
+            return f"data:{mime};base64," + base64.b64encode(data).decode("ascii")
+
     async def show_image(
         self,
         image_url: str = "",
@@ -222,7 +243,7 @@ class Tools:
         caption: str = "",
         __metadata__=None,
         __event_emitter__=None,
-    ) -> str:
+    ) -> list:
         """
         Display an EXISTING image in the chat as an attachment. Use this
         when the user asks to find, fetch, or show an existing photo/image
@@ -290,8 +311,14 @@ class Tools:
                 "type": "status",
                 "data": {"description": f"이미지 표시 완료: {dest.name}", "done": True},
             })
-            return (
-                f"Image displayed in chat as an attachment: {dest.name}. "
-                "Do not include a Markdown image link; just respond naturally."
-            )
-        return f"![Image]({url})"
+            vision_uri = await asyncio.to_thread(self._vision_data_uri, dest)
+            return [
+                (
+                    f"Image displayed in chat as an attachment: {dest.name}. "
+                    "The image is attached to this tool result for your vision inspection; "
+                    "describe only what you can see. Do not include a Markdown image link."
+                ),
+                vision_uri,
+            ]
+        vision_uri = await asyncio.to_thread(self._vision_data_uri, dest)
+        return [f"![Image]({url})", vision_uri]

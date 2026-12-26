@@ -41,7 +41,9 @@ for rel in README.md MODELS_GUIDE.md 설치시작.command \
   templates/qwen_local_tools.py templates/mcpo-config.template.json templates/run-mcpo.sh \
   templates/com.quri.mcpo-qwen.plist.template \
   templates/quri_v3_proxy.py templates/com.quri.quri-v3-proxy.plist.template \
-  templates/save_bench_results.py templates/벤치결과저장.command; do
+  templates/save_bench_results.py templates/벤치결과저장.command \
+  templates/droidpod_batch.py \
+  templates/guides/remote-gui.md templates/guides/browser.md templates/guides/droidpod.md templates/guides/heavy-apps.md; do
   if [[ -s "$PACK_DIR/$rel" ]]; then ok "파일 $rel"; else fail "파일 없음/빈 파일: $rel"; fi
 done
 for sh in "$PACK_DIR"/scripts/*.sh "$PACK_DIR"/templates/*.sh; do
@@ -191,6 +193,18 @@ for tok in ("_extract_last_frame", "_concat_videos", "-continued.mp4", 'branch =
 gt = open(os.path.join(pack, "templates/glimmer_router_filter.py"), encoding="utf-8").read()
 if "\nversion: 1.0.1\n" not in gt[:1000]: errs.append("glimmer_router_filter version is not 1.0.1")
 if "enabled: bool = Field(default=False" not in gt: errs.append("glimmer_router_filter not disabled by default")
+cu = d["functions"]["cua_image_window"]
+if cu.get("meta", {}).get("manifest", {}).get("version") != "1.6.3": errs.append("cua_image_window manifest.version=%r (기대 1.6.3)" % (cu.get("meta", {}).get("manifest", {}).get("version"),))
+if "fail-closed 도구 잠금" not in cu.get("meta", {}).get("description", ""): errs.append("cua_image_window meta.description v1.6.3 missing")
+if "fail-closed 도구 잠금" not in cu.get("meta", {}).get("manifest", {}).get("description", ""): errs.append("cua_image_window manifest.description v1.6.3 missing")
+_specs = {sp.get("name"): sp.get("description", "") for t in d["tools"].values() for sp in t.get("specs", [])}
+for _tok in ("guides/browser.md",):
+    if _tok not in _specs.get("web_fetch", "") or _tok not in _specs.get("find_ui_coord", ""): errs.append("guides/browser.md reference missing in web_fetch/find_ui_coord specs")
+for _sig in ("vision input",):
+    if _sig not in _specs.get("show_image", ""): errs.append("show_image specs missing vision note")
+if "ECB 기준환율" not in _specs.get("get_exchange_rate", ""): errs.append("get_exchange_rate specs missing source note")
+if "Koharu 앱을 GUI로 열지 마라" not in _specs.get("koharu_translate", ""): errs.append("koharu_translate specs missing GUI rule")
+if "macOS 접근 권한 대기로 건너뛰었습니다" not in _specs.get("search_personal_files", ""): errs.append("search_personal_files specs missing permission note")
 lt = open(os.path.join(pack, "templates/run_ltx_10eros.sh"), encoding="utf-8").read()
 for tok in ("futanari", "hermaphrodite", "intersex", "penis on woman", "female with penis", "mixed genitalia", "fused bodies", "bad anatomy", "deformed genitalia", "extra limbs", "extra hands", "extra legs"):
     if tok not in lt: errs.append("run_ltx_10eros.sh missing negative: " + tok)
@@ -201,12 +215,73 @@ if "{{QURI_SERVERS_DIR}}/quri-v3-proxy.out.log" not in pl or "com.quri.quri-v3-p
 if errs:
     for e in errs: print("ERROR:", e)
     sys.exit(1)
-print("OK seed: smart_router_v3 3.2.3 · {{AI_NAME}} · glimmer_router off · video_gen anime · 10Eros 12 negatives · proxy")
+print("OK seed: smart_router_v3 3.2.3 · {{AI_NAME}} · glimmer_router off · cua_image_window 1.6.3 · video_gen anime · 10Eros 12 negatives · proxy · guides/specs")
 PY
 then
-  ok "owui_seed.json · 라우터 v3.2.3 정합성 (표시명 {{AI_NAME}} · glimmer_router 비활성 · video_gen anime · 10Eros 네거티브 12 · 프록시)"
+  ok "owui_seed.json · 라우터 v3.2.3 정합성 (표시명 {{AI_NAME}} · glimmer_router 비활성 · cua v1.6.3 · video_gen anime · 10Eros 네거티브 12 · 프록시 · guides 도구 설명)"
 else
   fail "owui_seed.json · 라우터 v3.2.3 정합성 실패"; cat /tmp/quri_seed_check.txt
+fi
+
+# 1d) 압축 시스템 프롬프트 · cua_image_window v1.6.3 · guides · droidpod_batch 정적 검증
+echo "-- 1d. 압축 프롬프트 · 가이드 · 하네스 v1.6.3"
+if python3 - "$PACK_DIR" >/tmp/quri_prompt_check.txt 2>&1 <<'PY'
+import base64, os, re, sys
+pack = sys.argv[1]
+errs = []
+PERSONAL_B64 = "7Jq07Zi4CuycoOuCmArsoJXrr7gK7Jqw7KeECuycoO2ZmArro6jrr7gK7Iuc7Luk7Y+wCg=="
+NET_B64 = "aHR0cDovLzEwMC4KdHMubmV0CnNrMTAwMHdvCmtrbmQxNgpnb2p3aApnb21hYwpzZWVrZXIK"
+b64 = base64.b64decode
+personal_words = [w for w in b64(PERSONAL_B64).decode("utf-8").splitlines() if w]
+net_words = [w for w in b64(NET_B64).decode("utf-8").splitlines() if w]
+sp = open(os.path.join(pack, "templates/system_prompt.template.md"), encoding="utf-8").read()
+if not (5800 <= len(sp) <= 7600): errs.append("system_prompt.template.md length=%d (압축본 기대 5,800~7,600)" % len(sp))
+for tok in ("{{PERMISSION_SECTION}}", "{{AI_NAME}}", "{{USER_NAME}}", "{{USER_ADDRESS}}"):
+    if tok not in sp: errs.append("system_prompt missing placeholder " + tok)
+if "{{PERMISSION_TIER_SECTION}}" in sp: errs.append("system_prompt has tier placeholder (2단계 구조 아님)")
+for tok in ("# 2. 권한·보안", "# 4. 도구 선택", "이전에 만든·보낸 영상을 언급하면", "~/qwen-workspace/guides/", "image_show(local_path=...)", "이번 채팅에서 {{USER_NAME}}이 수신자와 전문을 둘 다 직접 적은 전송"):
+    if tok not in sp: errs.append("system_prompt missing: " + tok)
+for bad in personal_words:
+    if bad in sp: errs.append("system_prompt personal name: " + bad[:1] + "***")
+cu = open(os.path.join(pack, "templates/cua_image_window_filter.py"), encoding="utf-8").read()
+if not cu.startswith('"""\ntitle: Cua Image Window\n'): errs.append("cua filter header title")
+if "\nversion: 1.6.3\n" not in cu[:6000]: errs.append("cua filter version is not 1.6.3")
+for tok in ("_turn_brake_fail_closed", "_log_turn_calls", "_TURN_CALL_LOG", "turn-call-log.jsonl", "raw_messages: Any = None", "hard_errors: int = 3", "turn_brake_hard_shell: int = Field(default=25", "turn_brake_hard_total: int = Field(default=32", "exit_code\\s*[:=]\\s*(-?\\d+)", "_turn_brake_fail_closed(out, metadata, exc)"):
+    if tok not in cu: errs.append("cua filter missing v1.6.3 token: " + tok)
+if "유사도 비교는 좌표 다른 탭 오탐이라 제거" not in cu: errs.append("cua filter repeat_count still uses similarity (v1.6.3 정확 일치 주석 누락)")
+is_ = open(os.path.join(pack, "templates/image_show.py"), encoding="utf-8").read()
+for tok in ("_vision_data_uri", '"data:image/jpeg;base64,"', "The image is attached to this tool result for your vision inspection", "return [\n", "{IMAGE_BASE_URL}"):
+    if tok not in is_: errs.append("image_show.py missing vision return token: " + tok)
+guides = {
+ "remote-gui.md": ["원격 GUI 가이드", "tool_bring_to_front_post", "승인받는다"],
+ "browser.md": ["브라우저 가이드", "find_ui_coord", "읽기 요청 시 입력·전송 금지"],
+ "droidpod.md": ["DroidPod 가이드", "droidpod_batch.py", "DROIDPOD_MCP_URL", "DROIDPOD_TOKEN_FILE", "--record-pending", "{{AI_NAME}}"],
+ "heavy-apps.md": ["무거운 로컬 앱 가이드", "언로드 래퍼"],
+}
+for fn, toks in guides.items():
+    p = os.path.join(pack, "templates/guides", fn)
+    if not os.path.isfile(p): errs.append("guide missing: " + fn); continue
+    g = open(p, encoding="utf-8").read()
+    for tok in toks:
+        if tok not in g: errs.append("%s missing: %s" % (fn, tok))
+    for bad in net_words:
+        if bad.lower() in g.lower(): errs.append("%s has forbidden literal: %s" % (fn, bad[:1] + "***"))
+db_ = open(os.path.join(pack, "templates/droidpod_batch.py"), encoding="utf-8").read()
+for tok in ("DROIDPOD_MCP_URL", "DROIDPOD_TOKEN_FILE", "<your-droidpod-host>", "--record-pending", "--record-sent", "BLOCKED duplicate send"):
+    if tok not in db_: errs.append("droidpod_batch.py missing: " + tok)
+if "https://" in db_.replace("https://<your-droidpod-host>/mcp", ""): errs.append("droidpod_batch.py has non-placeholder https URL")
+rt25 = open(os.path.join(pack, "templates/run_ltx_25.sh"), encoding="utf-8").read()
+for tok in ('LTX_LORA="${LTX_LORA:-}"', 'LTX_LORA_STRENGTH="${LTX_LORA_STRENGTH:-1.0}"', '["--lora", ltx_lora, str(ltx_lora_strength)]', "127.0.0.1:{{HOLO2_PORT}}"):
+    if tok not in rt25: errs.append("run_ltx_25.sh missing LoRA token: " + tok)
+if errs:
+    for e in errs: print("ERROR:", e)
+    sys.exit(1)
+print("OK prompt/guides/harness: prompt %d chars · cua 1.6.3 · guides 4 · droidpod_batch placeholders · run_ltx_25 LoRA" % len(sp))
+PY
+then
+  ok "압축 시스템 프롬프트 · cua v1.6.3 · guides 4종 · droidpod_batch · run_ltx_25 LoRA"
+else
+  fail "압축 프롬프트 · 가이드 · 하네스 v1.6.3 검증 실패"; cat /tmp/quri_prompt_check.txt
 fi
 
 # 2) Python 컴파일 (팩 안에 __pycache__ 를 만들지 않도록 compile() 사용)
@@ -292,6 +367,9 @@ if [[ "$PACK_ONLY" -eq 0 ]]; then
            "$QURI_DIR/servers/run-mcpo.sh" "$QURI_DIR/servers/com.quri.mcpo-qwen.plist" \
            "$HOME/owui_shared/quri_v3_proxy.py" "$QURI_DIR/servers/com.quri.quri-v3-proxy.plist" \
            "$HOME/qwen-workspace/save_bench_results.py" "$HOME/qwen-workspace/벤치결과저장.command" \
+           "$HOME/qwen-workspace/droidpod_batch.py" \
+           "$HOME/qwen-workspace/guides/remote-gui.md" "$HOME/qwen-workspace/guides/browser.md" \
+           "$HOME/qwen-workspace/guides/droidpod.md" "$HOME/qwen-workspace/guides/heavy-apps.md" \
            "$QURI_DIR/system_prompt.md" "$QURI_DIR/owui_seed.json"; do
     if [[ -f "$f" ]]; then
       left="$(grep -v -e '{{OMLX_API_KEY}}' -e '{{MCPO_API_KEY}}' "$f" | grep -c '{{' || true)"
@@ -304,6 +382,7 @@ if [[ "$PACK_ONLY" -eq 0 ]]; then
   if [[ -x "$HOME/images/unload_omlx_all.sh" ]]; then ok "실행권한 755 ~/images/unload_omlx_all.sh"; else fail "실행권한 없음: ~/images/unload_omlx_all.sh"; fi
   if grep -q "unload_omlx_all.sh" "$HOME/qwen-workspace/run_ltx_25.sh" && grep -q "unload_omlx_all.sh" "$HOME/qwen-workspace/run_ltx_10eros.sh"; then ok "LTX 스크립트가 ~/images/unload_omlx_all.sh 호출"; else fail "LTX 스크립트 unload 헬퍼 참조 없음"; fi
   if [[ -x "$HOME/qwen-workspace/koharu/koharu_job.py" ]]; then ok "실행권한 755 ~/qwen-workspace/koharu/koharu_job.py"; else fail "실행권한 없음: ~/qwen-workspace/koharu/koharu_job.py"; fi
+  if [[ -x "$HOME/qwen-workspace/droidpod_batch.py" ]]; then ok "실행권한 755 ~/qwen-workspace/droidpod_batch.py"; else fail "실행권한 없음: ~/qwen-workspace/droidpod_batch.py"; fi
   if [[ -f "$HOME/qwen-workspace/memory/pinned_rules.yaml" ]]; then
     _prsha="$(shasum -a 256 "$HOME/qwen-workspace/memory/pinned_rules.yaml" | awk '{print $1}')"
     _prexp="$(awk '{print $1}' "$HOME/qwen-workspace/memory/pinned_rules.sha256" 2>/dev/null)"
@@ -387,12 +466,12 @@ except Exception:
     gv_en = None
 check(gv_en is False, f"function glimmer_router valves.enabled={gv_en} (기대 false · 단일 라우팅)")
 print(f"COUNT 함수 활성 {fn_act}/3 (등록 3: smart_router_v3 · cua_image_window 활성 / glimmer_router 레거시 비활성)")
-# cua_image_window v1.6.2 반영 확인
+# cua_image_window v1.6.3 반영 확인
 fv = one("select json_extract(meta,'$.manifest.version') from function where id='cua_image_window'")
-check(fv == "1.6.2", f"function cua_image_window version={fv} (기대 1.6.2)")
+check(fv == "1.6.3", f"function cua_image_window version={fv} (기대 1.6.3)")
 ftxt = one("select content from function where id='cua_image_window'") or ""
-check(all(x in ftxt for x in ("SSH_PREFLIGHT_NO_BYPASS_RULE", "WINDOW_STATE_BOUNDARY_SENTENCE", "READ_ONLY_GUARD_TAG", "_compress_heavy_tool_schemas", "KAKAO_PASTE_GUARD_TAG", "TURN-BRAKE", "SCOPE_VIOLATION", "_unwrap_provider_batch_text", "_is_turn_boundary")),
-      "function cua_image_window has v1.6.2 guards (…기존 가드 + TURN-BRAKE · SCOPE_VIOLATION · _unwrap_provider_batch_text · _is_turn_boundary)")
+check(all(x in ftxt for x in ("SSH_PREFLIGHT_NO_BYPASS_RULE", "WINDOW_STATE_BOUNDARY_SENTENCE", "READ_ONLY_GUARD_TAG", "_compress_heavy_tool_schemas", "KAKAO_PASTE_GUARD_TAG", "TURN-BRAKE", "SCOPE_VIOLATION", "_unwrap_provider_batch_text", "_is_turn_boundary", "_turn_brake_fail_closed", "_log_turn_calls", "raw_messages")),
+      "function cua_image_window has v1.6.3 guards (…기존 가드 + TURN-BRAKE · SCOPE_VIOLATION · _turn_brake_fail_closed · _log_turn_calls · raw_messages)")
 for _tid, _tok in (("koharu_translate", "NO_TEXT_BLOCKS"), ("personal_search", "search_personal_files")):
     _tc = one("select content from tool where id=?", (_tid,)) or ""
     check(_tok in _tc, f"tool {_tid} content has {_tok}")
@@ -406,7 +485,7 @@ check(all(x in srtxt for x in ('HOLO2_PREEMPT_TIMEOUT", "2.0"', "HOLO2_PREEMPT_T
 for _tid in ("image_edit", "image_gen_qwen"):
     _tt = one("select content from tool where id=?", (_tid,)) or ""
     check(all(x in _tt for x in ("_omlx_headers", "_extract_loaded_models", "_fetch_omlx_status", "_is_omlx_empty", "_post_unload")), f"tool {_tid} has oMLX unload fix (loaded_models SSOT · fail-closed)")
-for tid, want in (("ask_glimmer", 1250), ("find_ui_coord", 1156)):
+for tid, want in (("ask_glimmer", 1250), ("find_ui_coord", 1209)):
     spc = one("select length(specs) from tool where id=?", (tid,))
     check(spc == want, f"tool {tid} compressed schema specs={spc} (기대 {want})")
 

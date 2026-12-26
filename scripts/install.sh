@@ -679,6 +679,11 @@ $TEMPLATES_DIR/quri_v3_proxy.py|$HOME/owui_shared/quri_v3_proxy.py
 $TEMPLATES_DIR/com.quri.quri-v3-proxy.plist.template|$QURI_DIR/servers/com.quri.quri-v3-proxy.plist
 $TEMPLATES_DIR/save_bench_results.py|$HOME/qwen-workspace/save_bench_results.py
 $TEMPLATES_DIR/벤치결과저장.command|$HOME/qwen-workspace/벤치결과저장.command
+$TEMPLATES_DIR/droidpod_batch.py|$HOME/qwen-workspace/droidpod_batch.py
+$TEMPLATES_DIR/guides/remote-gui.md|$HOME/qwen-workspace/guides/remote-gui.md
+$TEMPLATES_DIR/guides/browser.md|$HOME/qwen-workspace/guides/browser.md
+$TEMPLATES_DIR/guides/droidpod.md|$HOME/qwen-workspace/guides/droidpod.md
+$TEMPLATES_DIR/guides/heavy-apps.md|$HOME/qwen-workspace/guides/heavy-apps.md
 $TEMPLATES_DIR/system_prompt.template.md|$QURI_DIR/system_prompt.md
 $TEMPLATES_DIR/owui_seed.json|$QURI_DIR/owui_seed.json
 EOF
@@ -704,6 +709,8 @@ echo "  헬퍼: ~/images/unload_omlx_all.sh (755 · LTX 스크립트가 호출�
 echo "  oMLX 튜닝: templates/omlx/ (settings.template.json · model_settings.template.json) → 기존 ~/.omlx 설정은 백업 후 튜닝 키만 병합 (인증·모델 경로·MCP 경로·서버 별칭 보존)"
 echo "  라우터 프록시: ~/owui_shared/quri_v3_proxy.py · ~/.quri/servers/com.quri.quri-v3-proxy.plist (OpenAI 호환 quri-v3 · 127.0.0.1:8010)"
 echo "  벤치 저장: ~/qwen-workspace/save_bench_results.py · 벤치결과저장.command (oMLX 벤치 결과 JSON+MD)"
+echo "  가이드: ~/qwen-workspace/guides/{remote-gui,browser,droidpod,heavy-apps}.md (읽기 전용 도메인 가이드 · 시스템 프롬프트에서 안내)"
+echo "  휴대폰 배치 헬퍼(선택): ~/qwen-workspace/droidpod_batch.py (755 · 본인 DroidPod MCP 주소·토큰은 환경변수/토큰 파일로만 · 팩에 실값 없음)"
 echo "  사용자 설정: ui.collapseIntermediateSteps=true (중간 단계 접기 · 관리자 계정이 있을 때 반영)"
 echo "  추가(7판): koharu_translate(만화 번역)·personal_search(개인 파일 검색) · 메모리 Tier1 pinned_rules.yaml · Koharu 래퍼 ~/qwen-workspace/koharu"
 echo "  비밀값 파일: $SECRET_FILE (chmod 600)"
@@ -743,10 +750,10 @@ while IFS='|' read -r src dst; do
     if ! cmp -s "$out" "$dst" 2>/dev/null; then
       cp "$out" "$dst.tmp"
       mv "$dst.tmp" "$dst"
-      if [[ "$dst" == *.sh || "$dst" == *.command ]]; then chmod 755 "$dst"; else chmod 644 "$dst"; fi
+      if [[ "$dst" == *.sh || "$dst" == *.command || "$dst" == */droidpod_batch.py ]]; then chmod 755 "$dst"; else chmod 644 "$dst"; fi
       echo "  작성: $dst"
     else
-      if [[ "$dst" == *.sh || "$dst" == *.command ]]; then chmod 755 "$dst"; fi
+      if [[ "$dst" == *.sh || "$dst" == *.command || "$dst" == */droidpod_batch.py ]]; then chmod 755 "$dst"; fi
       echo "  동일(건너뜀): $dst"
     fi
   else
@@ -755,7 +762,7 @@ while IFS='|' read -r src dst; do
 done < <(render_targets)
 
 if [[ "$MODE" == "apply" ]]; then
-  for _kf in "$HOME/qwen-workspace/koharu/koharu_job.py" "$HOME/qwen-workspace/koharu/koharu_mcp.py" "$HOME/qwen-workspace/memory-consolidation/consolidate_memory.py" "$HOME/qwen-workspace/save_bench_results.py" "$HOME/qwen-workspace/벤치결과저장.command"; do
+  for _kf in "$HOME/qwen-workspace/koharu/koharu_job.py" "$HOME/qwen-workspace/koharu/koharu_mcp.py" "$HOME/qwen-workspace/memory-consolidation/consolidate_memory.py" "$HOME/qwen-workspace/save_bench_results.py" "$HOME/qwen-workspace/벤치결과저장.command" "$HOME/qwen-workspace/droidpod_batch.py"; do
     [[ -f "$_kf" ]] && chmod 755 "$_kf"
   done
   if [[ -f "$HOME/qwen-workspace/memory/pinned_rules.yaml" ]]; then

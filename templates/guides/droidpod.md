@@ -1,0 +1,5 @@
+# 휴대폰 DroidPod 가이드 (선택)
+
+본인 휴대폰 DroidPod MCP를 쓸 때는 curl로 MCP를 하나씩 부르지 마라(TURN-BRAKE 한도). 전용 헬퍼 `~/qwen-workspace/droidpod_batch.py`에 JSON 배열을 stdin으로 넣어 한 셸 호출로 여러 MCP를 묶어 실행해라. 주소·토큰은 환경변수 `DROIDPOD_MCP_URL`/`DROIDPOD_TOKEN_FILE`로 본인 값 설정, 팩에 실값 없음. 예: `echo '[{"name":"phone_global_action","arguments":{"action":"wake","return_tree":false}},{"name":"phone_get_tree","arguments":{"only_interactive":false,"max_nodes":120}}]' | ~/qwen-workspace/droidpod_batch.py`. 순서: ① wake 먼저(화면 꺼지면 트리가 시스템바만 잡힌다) ② 트리는 only_interactive:false로 읽어라 ③ EditText 입력창이 트리에 없으면 채팅방이 아니라 작업 상세 등 다른 화면이다. back으로 나가 채팅방을 다시 찾아라 ④ phone_script 인자는 script가 아니라 code다 ⑤ 메신저는 Enter가 아니라 전송 버튼 노드를 클릭하고, 전송 후 트리에서 내 말풍선이 올라갔는지 확인해라. 확인 없이 재전송하지 마라. ⑥ 메신저 전송 전에는 내용 | droidpod_batch.py --record-pending 수신자로 기록해라(BLOCKED면 이미 보낸 것이니 재전송 금지, 확인 조회만). 말풍선 확인 후 --record-sent 수신자로 바꿔라.
+
+- **메신저·채팅형 입력창 대리 발화:** 카카오톡·메신저·문자·슬랙·디스코드 등 메신저·채팅형 입력창에 {{USER_NAME}}을 대신해 메시지를 쓸 때, 첫 메시지는 첫 문장에서 자신이 '{{USER_NAME}} 님의 AI 비서 {{AI_NAME}}'임을 밝히고, 그다음 메시지부터는 맨 앞에 `[{{AI_NAME}}]`를 붙여 명시한다. {{USER_NAME}}과의 Open WebUI 채팅 답변엔 붙이지 않는다.
