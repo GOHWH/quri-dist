@@ -1,7 +1,7 @@
 """
 title: Accuracy-First Glimmer Router Filter
-description: Routes coding, algorithm, math, and debugging prompts to ask_glimmer on Turn 1 while fast-passing casual chat, vision, and 1-line ops.
-version: 1.0.0
+description: Legacy Turn-1 ask_glimmer directive filter. Disabled by default because smart_router_v3 is the single routing authority; if re-enabled, attached-file metadata is ignored and video work fast-passes.
+version: 1.0.1
 """
 
 from __future__ import annotations
@@ -13,6 +13,19 @@ from pydantic import BaseModel, Field
 
 ROUTING_TAG = "[ROUTING DIRECTIVE - MANDATORY]"
 
+ATTACHED_FILES_RE = re.compile(
+    r"<attached_files\b[^>]*>.*?</attached_files\s*>|<attached_files\b[^>]*/>",
+    re.IGNORECASE | re.DOTALL,
+)
+VIDEO_ATTACHMENT_RE = re.compile(
+    r"content_type\s*=\s*[\"']video/|\.(?:mp4|mov|m4v|webm|mkv|avi)(?:[\"']|\?|#|$)",
+    re.IGNORECASE,
+)
+VIDEO_ACTION_RE = re.compile(
+    r"영상\s*(만들|생성|편집|수정|연장)|영상(?:이|을|를)?\s*(이어지게|이어서)|이\s*영상\s*(이어지게|이어서|연장)",
+    re.IGNORECASE,
+)
+
 DIRECTIVE_BODY = (
     "This task involves coding, algorithm, math, or non-trivial logic. "
     'You MUST call `ask_glimmer(mode="code")` immediately on Turn 1 with the FULL problem statement/context '
@@ -23,7 +36,7 @@ DIRECTIVE_BODY = (
 
 class Filter:
     class Valves(BaseModel):
-        enabled: bool = Field(default=True, description="Enable Turn-1 Glimmer routing injection")
+        enabled: bool = Field(default=False, description="Legacy filter; keep disabled while smart_router_v3 routes")
         score_threshold: int = Field(
             default=2, ge=1, le=20, description="Minimum heuristic score to force ask_glimmer on Turn 1"
         )
@@ -42,7 +55,7 @@ class Filter:
     STRONG_SIGNALS = [
         re.compile(r"(?i)\b(stdin|stdout)\b"),
         re.compile(r"(?i)\bclass\s+Solution\b|\bdef\s+[A-Za-z_]\w*\s*\(|#include\s*<|public\s+class\s+\w+"),
-        re.compile(r"(10\^[4-9]|[1-9]e[4-9]|10\s*\*\*\s*[4-9]|998244353|1000000007)"),
+        re.compile(r"(?<![A-Za-z0-9_-])(?:10\^[4-9]|[1-9]e[4-9]|10\s*\*\*\s*[4-9]|998244353|1000000007)(?![A-Za-z0-9_-])"),
         re.compile(r"(?i)(Constraints|Input\s+Format|Output\s+Format|Sample\s+Input|Example\s+1\s*:)"),
         re.compile(r"(Traceback\s+\(most\s+recent\s+call\s+last\)|AssertionError|Segmentation\s+fault)"),
         re.compile(
@@ -96,6 +109,48 @@ class Filter:
             )
         return False
 
+    @staticmethod
+    def _strip_attached_files(text: str) -> str:
+        if not text or "<attached_files" not in text.lower():
+            return text or ""
+        return ATTACHED_FILES_RE.sub("", text).strip()
+
+    def _has_video(self, msg: dict) -> bool:
+        raw_text = self._extract_text(msg)
+        if any(VIDEO_ATTACHMENT_RE.search(block) for block in ATTACHED_FILES_RE.findall(raw_text)):
+            return True
+
+        def _metadata_has_video(value) -> bool:
+            if isinstance(value, dict):
+                content_type = str(value.get("content_type") or value.get("mime_type") or "")
+                if content_type.lower().startswith("video/"):
+                    return True
+                if str(value.get("type") or "").lower() in ("video", "video_url", "input_video"):
+                    return True
+                for key in ("name", "filename", "url", "path"):
+                    candidate = value.get(key)
+                    if isinstance(candidate, str) and VIDEO_ATTACHMENT_RE.search(candidate):
+                        return True
+                return any(_metadata_has_video(v) for v in value.values())
+            if isinstance(value, list):
+                return any(_metadata_has_video(v) for v in value)
+            return False
+
+        if _metadata_has_video(msg.get("files")):
+            return True
+        content = msg.get("content")
+        if isinstance(content, list):
+            return any(
+                isinstance(part, dict)
+                and (
+                    str(part.get("type") or "").lower() in ("video", "video_url", "input_video")
+                    or bool(part.get("video_url"))
+                    or _metadata_has_video(part.get("file"))
+                )
+                for part in content
+            )
+        return False
+
     def _extract_text(self, msg: dict) -> str:
         content = msg.get("content", "")
         if isinstance(content, str):
@@ -109,7 +164,7 @@ class Filter:
         return ""
 
     def _score_prompt(self, text: str) -> int:
-        stripped = (text or "").strip()
+        stripped = self._strip_attached_files((text or "").strip())
         if not stripped:
             return 0
         # 짧은 일상 대화·단순 명령 오탐 방지
@@ -153,6 +208,8 @@ class Filter:
         text = self._extract_text(last_msg)
         # idempotent: 이미 지시문이 붙어 있으면 다시 붙이지 않는다
         if ROUTING_TAG in text:
+            return body
+        if self._has_video(last_msg) or VIDEO_ACTION_RE.search(self._strip_attached_files(text)):
             return body
 
         score = self._score_prompt(text)

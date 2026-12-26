@@ -675,6 +675,10 @@ $TEMPLATES_DIR/qwen_local_tools.py|$QURI_DIR/servers/qwen_local_tools.py
 $TEMPLATES_DIR/mcpo-config.template.json|$QURI_DIR/servers/mcpo-config.json
 $TEMPLATES_DIR/run-mcpo.sh|$QURI_DIR/servers/run-mcpo.sh
 $TEMPLATES_DIR/com.quri.mcpo-qwen.plist.template|$QURI_DIR/servers/com.quri.mcpo-qwen.plist
+$TEMPLATES_DIR/quri_v3_proxy.py|$HOME/owui_shared/quri_v3_proxy.py
+$TEMPLATES_DIR/com.quri.quri-v3-proxy.plist.template|$QURI_DIR/servers/com.quri.quri-v3-proxy.plist
+$TEMPLATES_DIR/save_bench_results.py|$HOME/qwen-workspace/save_bench_results.py
+$TEMPLATES_DIR/벤치결과저장.command|$HOME/qwen-workspace/벤치결과저장.command
 $TEMPLATES_DIR/system_prompt.template.md|$QURI_DIR/system_prompt.md
 $TEMPLATES_DIR/owui_seed.json|$QURI_DIR/owui_seed.json
 EOF
@@ -698,6 +702,8 @@ echo "  모델 목록: 표시 1종($AI_NAME = smart_router_v3) · 숨김 $(pytho
 echo "  포트: Open WebUI=$OWUI_PORT oMLX=$OMLX_PORT Holo2=$HOLO2_PORT mcpo=$MCPO_PORT image=$IMAGE_PORT status=$STATUS_PORT"
 echo "  헬퍼: ~/images/unload_omlx_all.sh (755 · LTX 스크립트가 호출하는 oMLX 전체 언로드 · 실패 시 LTX 중단)"
 echo "  oMLX 튜닝: templates/omlx/ (settings.template.json · model_settings.template.json) → 기존 ~/.omlx 설정은 백업 후 튜닝 키만 병합 (인증·모델 경로·MCP 경로·서버 별칭 보존)"
+echo "  라우터 프록시: ~/owui_shared/quri_v3_proxy.py · ~/.quri/servers/com.quri.quri-v3-proxy.plist (OpenAI 호환 quri-v3 · 127.0.0.1:8010)"
+echo "  벤치 저장: ~/qwen-workspace/save_bench_results.py · 벤치결과저장.command (oMLX 벤치 결과 JSON+MD)"
 echo "  사용자 설정: ui.collapseIntermediateSteps=true (중간 단계 접기 · 관리자 계정이 있을 때 반영)"
 echo "  추가(7판): koharu_translate(만화 번역)·personal_search(개인 파일 검색) · 메모리 Tier1 pinned_rules.yaml · Koharu 래퍼 ~/qwen-workspace/koharu"
 echo "  비밀값 파일: $SECRET_FILE (chmod 600)"
@@ -737,10 +743,10 @@ while IFS='|' read -r src dst; do
     if ! cmp -s "$out" "$dst" 2>/dev/null; then
       cp "$out" "$dst.tmp"
       mv "$dst.tmp" "$dst"
-      if [[ "$dst" == *.sh ]]; then chmod 755 "$dst"; else chmod 644 "$dst"; fi
+      if [[ "$dst" == *.sh || "$dst" == *.command ]]; then chmod 755 "$dst"; else chmod 644 "$dst"; fi
       echo "  작성: $dst"
     else
-      if [[ "$dst" == *.sh ]]; then chmod 755 "$dst"; fi
+      if [[ "$dst" == *.sh || "$dst" == *.command ]]; then chmod 755 "$dst"; fi
       echo "  동일(건너뜀): $dst"
     fi
   else
@@ -749,7 +755,7 @@ while IFS='|' read -r src dst; do
 done < <(render_targets)
 
 if [[ "$MODE" == "apply" ]]; then
-  for _kf in "$HOME/qwen-workspace/koharu/koharu_job.py" "$HOME/qwen-workspace/koharu/koharu_mcp.py" "$HOME/qwen-workspace/memory-consolidation/consolidate_memory.py"; do
+  for _kf in "$HOME/qwen-workspace/koharu/koharu_job.py" "$HOME/qwen-workspace/koharu/koharu_mcp.py" "$HOME/qwen-workspace/memory-consolidation/consolidate_memory.py" "$HOME/qwen-workspace/save_bench_results.py" "$HOME/qwen-workspace/벤치결과저장.command"; do
     [[ -f "$_kf" ]] && chmod 755 "$_kf"
   done
   if [[ -f "$HOME/qwen-workspace/memory/pinned_rules.yaml" ]]; then
@@ -871,7 +877,7 @@ if [[ "$MODE" == "apply" ]]; then
 else
   # DRY-RUN: 렌더 결과가 임시 폴더에 있으므로 --home/$TMP 로 안내하지 않고, 실제 홈 기준 예정만 보여준다.
   echo "  (DRY-RUN) 적용 시 실행: python3 scripts/register_owui.py --apply --extras ${EXTRAS_CSV:-none}"
-  echo "  (DRY-RUN) 등록 대상: 함수 3종, 내장 도구 14종(기본 코어 8 + 선택 확장 ${EXTRAS_COUNT}), 로컬 MCP 서버 2종(기본 코어 · 활성), 모델 표시 1종($AI_NAME) + 숨김 $(python3 -c "import json;d=json.load(open('$TEMPLATES_DIR/owui_seed.json'));print(sum(1 for v in d.get('models',{}).values() if int(v.get('is_active',1))==0))")행, 설정 $(python3 -c "import json;print(len(json.load(open('$TEMPLATES_DIR/owui_seed.json'))['config']))")개"
+  echo "  (DRY-RUN) 등록 대상: 함수 3종(smart_router_v3 · cua_image_window 활성 / glimmer_router 레거시 비활성), 내장 도구 14종(기본 코어 8 + 선택 확장 ${EXTRAS_COUNT}), 로컬 MCP 서버 2종(기본 코어 · 활성), 모델 표시 1종($AI_NAME) + 숨김 $(python3 -c "import json;d=json.load(open('$TEMPLATES_DIR/owui_seed.json'));print(sum(1 for v in d.get('models',{}).values() if int(v.get('is_active',1))==0))")행, 설정 $(python3 -c "import json;print(len(json.load(open('$TEMPLATES_DIR/owui_seed.json'))['config']))")개"
 fi
 
 # ---------- verify.sh ----------

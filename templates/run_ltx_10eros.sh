@@ -72,7 +72,7 @@ try:
         neg_prompt = subprocess.check_output(
             [os.path.expanduser("~/ltx-2-mlx-venv/bin/python"), "-c", "from ltx_pipelines_mlx.utils.constants import DEFAULT_NEGATIVE_PROMPT; print(DEFAULT_NEGATIVE_PROMPT, end='')"],
             text=True,
-        ).strip() + ', ethnicity change, face morphing, identity drift, different person, westernized face, changing hairstyle, zoom out, pulling back, looking down, closed eyes, obscured face, face covered, duplicate clothing, extra sweater, double shirt, floating fabric, ghosting, semi-transparent cloth'
+        ).strip() + ', ethnicity change, face morphing, identity drift, different person, westernized face, changing hairstyle, zoom out, pulling back, looking down, closed eyes, obscured face, face covered, duplicate clothing, extra sweater, double shirt, floating fabric, ghosting, semi-transparent cloth, futanari, hermaphrodite, intersex, penis on woman, female with penis, mixed genitalia, fused bodies, bad anatomy, deformed genitalia, extra limbs, extra hands, extra legs'
     # Stage 1: generate (random seed; no --seed flag)
     cmd1 = [
         ltx_bin, "generate",

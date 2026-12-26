@@ -1,5 +1,5 @@
 
-import asyncio, base64, fcntl, glob, json, os, pathlib, re, signal, sqlite3, time
+import asyncio, base64, fcntl, glob, json, os, pathlib, re, shutil, signal, sqlite3, time
 
 _IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
 _VIDEO_EXTS = (".mp4", ".mov", ".webm", ".mkv")
@@ -182,41 +182,155 @@ class Tools:
         except Exception:
             pass
 
-    async def generate_video(self, prompt: str, extend_prompt: str = "", image_path: str = "", upscale: bool = True, model_type: str = "general", __event_emitter__=None) -> str:
-        """Generate and display a video with sound. Pick model_type FIRST:
+
+    # ---------- uploaded-video continuation helpers ----------
+    def _ffmpeg_bin(self, name="ffmpeg"):
+        cand = pathlib.Path.home() / ".local/bin" / name
+        return str(cand) if cand.is_file() else (shutil.which(name) or name)
+
+    async def _probe_media(self, path):
+        rc, out, err, timed_out = await self._run_script(
+            [self._ffmpeg_bin("ffprobe"), "-v", "error", "-show_streams",
+             "-show_entries", "format=duration", "-of", "json", str(path)],
+            timeout=60)
+        if rc != 0:
+            return {}
+        try:
+            return json.loads(out)
+        except Exception:
+            return {}
+
+    async def _extract_last_frame(self, src, home):
+        """Last frame of an uploaded video -> PNG used as LTX_IMAGE input."""
+        info = await self._probe_media(src)
+        try:
+            dur = float(info.get("format", {}).get("duration") or 0)
+        except Exception:
+            dur = 0.0
+        d = home / "images" / "continue-inputs"
+        d.mkdir(parents=True, exist_ok=True)
+        frame = d / f"{self._clean_stem(src)}-lastframe-{time.strftime('%Y%m%d-%H%M%S')}.png"
+        # Seek near the end (last frame may be a fade/black); fall back to -sseof.
+        attempts = []
+        if dur > 0.6:
+            attempts.append(["-ss", f"{max(dur - 0.25, 0):.3f}", "-i", str(src)])
+        attempts.append(["-sseof", "-0.25", "-i", str(src)])
+        attempts.append(["-i", str(src)])
+        for pre in attempts:
+            rc, out, err, timed_out = await self._run_script(
+                [self._ffmpeg_bin(), "-y", "-v", "error", *pre,
+                 "-frames:v", "1", str(frame)], timeout=180)
+            if rc == 0 and frame.is_file() and frame.stat().st_size > 0:
+                return frame
+        return None
+
+    async def _concat_videos(self, src, continuation, final):
+        """Normalize both clips to the continuation's size/fps and join them."""
+        cinfo = await self._probe_media(continuation)
+        sinfo = await self._probe_media(src)
+        def vstream(info):
+            for st in info.get("streams", []):
+                if st.get("codec_type") == "video":
+                    return st
+            return {}
+        def has_audio(info):
+            return any(st.get("codec_type") == "audio" for st in info.get("streams", []))
+        cv = vstream(cinfo)
+        w, h = int(cv.get("width") or 512), int(cv.get("height") or 768)
+        w -= w % 2; h -= h % 2
+        norm = (f"scale={w}:{h}:force_original_aspect_ratio=decrease,"
+                f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,fps=24,format=yuv420p,settb=AVTB")
+        parts = [f"[0:v]{norm}[v0]", f"[1:v]{norm}[v1]"]
+        # Audio: resample real tracks; synthesize silence where a clip has none.
+        # anullsrc needs an explicit duration, so trim each silent track to its clip.
+        def clip_dur(info):
+            try:
+                return max(float(info.get("format", {}).get("duration") or 0), 0.1)
+            except Exception:
+                return 0.1
+        extra_inputs = []
+        for idx, info in ((0, sinfo), (1, cinfo)):
+            if has_audio(info):
+                parts.append(f"[{idx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a{idx}]")
+            else:
+                extra_inputs += ["-f", "lavfi", "-t", f"{clip_dur(info):.3f}",
+                                 "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"]
+                parts.append(f"[{1 + len(extra_inputs)//6}:a]aresample=48000[a{idx}]")
+        parts.append("[v0][a0][v1][a1]concat=n=2:v=1:a=1[v][a]")
+        rc, out, err, timed_out = await self._run_script(
+            [self._ffmpeg_bin(), "-y", "-v", "error", "-i", str(src), "-i", str(continuation),
+             *extra_inputs, "-filter_complex", ";".join(parts),
+             "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "medium",
+             "-crf", "18", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
+             str(final)], timeout=1800)
+        if rc == 0 and final.is_file() and final.stat().st_size > 0:
+            return True, ""
+        return False, (err.strip() or out.strip())[-500:]
+
+    async def generate_video(self, prompt: str, extend_prompt: str = "", image_path: str = "", upscale: bool = True, model_type: str = "general", __files__=None, __metadata__=None, __event_emitter__=None) -> str:
+        """Generate and display a video with sound.
+        ATTACHMENTS: if the user attached an image or video in this chat, just call this tool — the attachment is resolved automatically (__files__). Do NOT list or explore ~/.open-webui/uploads with the shell, and do NOT ask the user for a file path. If you must name the input, put ONLY the bare original filename in image_path (e.g. "clip.mp4"); the tool finds the stored upload itself. Leave image_path empty to use the attached file.
+        CONTINUING AN UPLOADED VIDEO ("이어지게/이어서/연장해줘"): call this tool with the attachment (image_path empty or bare filename). The tool extracts the video's last frame, generates the continuation from it, and returns ONE joined mp4 (original + continuation). Write prompt as what happens NEXT after the original ends.
+        Pick model_type FIRST:
+        MANDATORY FIRST CHECK — look at the attached/input image style before anything else: if it is 2D, anime, illustration, cartoon, or drawn artwork (NOT a photoreal photo), you MUST pick model_type="anime" — regardless of character close-up, adult, nude, NSFW, or erotic content. 2D adult artwork is still "anime", never "portrait_nsfw" and never "general". Only a photoreal person close-up/adult request goes to "portrait_nsfw".
         - "general" (default): LTX 2.5 q8 — general scenes: animals, objects, landscapes, architecture, nature, food, vehicles, cinematic or everyday scenes, or any non-portrait request. 9 seconds total: 5s + 4s auto-extend (121f + 96f = 217f, 24fps, 512x768, sound; stage 2 extend has no negative prompt). Split the scene into two parts:
-             - prompt (0-5s, stage 1): write a detailed 80-150 word English prompt with subject, motion, camera movement, lighting, mood and sound. Begin the main action immediately and complete it within 5 seconds (avoid stalling words like 'slowly' if the action must finish).
+             - prompt (0-5s, stage 1): write a detailed 120-200 word English prompt with subject, motion, camera movement, lighting, mood and sound. Begin the main action immediately and complete it within 5 seconds (avoid stalling words like 'slowly' if the action must finish).
              - extend_prompt (5-9s, stage 2): describe ONLY the continuation/aftermath after stage 1 finishes (do NOT repeat stage 1's action); keep positive wording (avoid 'no ...' / 'don't ...'). If extend_prompt is left empty, the stage-1 prompt is reused for stage 2.
-        - "portrait_nsfw": LTX 2.3 10Eros — a person close-up / portrait, adult or NSFW, revealing, erotic or sexy styling, or any 10Eros-style portrait video (5s + 4s auto-extend = 9s). ALWAYS follow these rules in BOTH prompt and extend_prompt:
+        - "anime": LTX 2.5 q8 + anime LoRA — 2D / anime / illustration style characters or scenes, including 2D adult-style artwork. Pick this whenever the input image or requested style is 2D anime/illustration (NOT photoreal). 9 seconds in ONE clip, NO auto-extend (217f, 24fps, 512x768, sound): write ONE detailed 130-220 word English prompt for the full 9 seconds, lead with "2D hand-drawn anime style, clean line art, flat cel shading, ANIMSTY" and keep the character design identical to the input image. extend_prompt is ignored in this mode. Concrete expansion (anime ONLY — this does NOT apply to general/LTX 2.5): never pass the user's short or vague wording through as-is; expand it yourself into a concrete English description, filling in missing physical details without asking clarifying questions. State the exact number of characters and each character's position in the frame, the starting pose, where each hand/arm and foot/leg is (left/right, bent or straight, resting on what, visible or out of frame), joint directions (elbows/knees, torso/hip/head orientation), and camera angle/framing and whether the camera is fixed or moving. Write the motion as starting pose -> middle action -> ending pose, one main action at a time with direction and range, stating what stays still. Anatomy stability: exactly two arms and two legs per character (unless the input clearly shows otherwise), five fingers on each visible hand, no merged or duplicated limbs; prefer simple physically plausible poses and simplify complex ones while keeping the user's intent. Adult/exposed anime scenes: do not soften, euphemize or omit the requested exposure — state clothing state, body positions and movement explicitly. When breasts are exposed, describe them in the classic Tony Taka visual-novel art style: large, wide, pale light-pink areolae with soft smooth edges, clearly and fully visible on each breast, with a small, clearly defined nipple centered in each areola; the areolae and nipples must stay clearly drawn and visible throughout, never faint, blurred, half-drawn, cropped away or disappearing.
+        - "portrait_nsfw": LTX 2.3 10Eros — ONLY for a PHOTOREAL person close-up / portrait, adult or NSFW, revealing, erotic or sexy styling, or any 10Eros-style portrait video (5s + 4s auto-extend = 9s). ALWAYS follow these rules in BOTH prompt and extend_prompt:
           1) Identity lock (repeat identically in BOTH stages): describe the person concretely matching the input photo instead of 'same woman' (e.g. ethnicity, eyes, skin, hair style/color, bangs, 'consistent face and identity throughout').
           2) Face visibility & gaze lock: keep the face visible and uncovered at all times (never hide the face for >0.5s), maintaining continuous eye contact with the camera, keeping her head up and facing forward.
           3) Camera & framing lock: locked static camera, no zoom out, same close framing and distance throughout, keeping her face close to the camera.
           4) Stage split (avoid stalling words like 'slowly' if an action must finish):
              - prompt (0-5s, stage 1): immediately begin and complete the main action within 5 seconds.
              - extend_prompt (5-9s, stage 2): describe ONLY the continuation/aftermath after stage 1 finishes (do NOT repeat stage 1's action); keep positive wording (avoid 'no ...' / 'don't ...' in stage 2 since extend has no negative prompt).
+          5) Concrete expansion (10Eros ONLY — this does NOT apply to general/LTX 2.5; anime has its own rule above): never pass the user's short or vague wording through as-is; expand it yourself into a concrete English description (about 100-200 words per stage), filling in missing physical details without asking clarifying questions. State the exact number of people and each person's position in the frame, the starting pose, where each hand/arm and foot/leg is (left/right, bent or straight, resting on what, visible or out of frame), joint directions (elbows/knees, torso/hip/head orientation), weight/support/contact points, and clothing state exactly as requested. Write the motion as starting pose -> middle action -> ending pose, one main action at a time with direction and range, stating what stays still; in extend_prompt keep the same pose-continuity wording and change only the next step. Anatomy stability: exactly two arms and two legs per person (unless the input clearly shows otherwise), five fingers on each visible hand, hands separated from the body and other people where possible, no merged or duplicated limbs; prefer simple physically plausible poses and simplify complex ones while keeping the user's intent. Adult/NSFW content: do not soften, euphemize or omit it — state body positions, contact points, clothing state and movement explicitly in plain physical terms.
         Automatic 2x post-upscale: upscale=True (default) upscales the video right after generation (~14초; 2xNomosUni 4x->Lanczos 2x via Spandrel PyTorch MPS; 512x768 -> 1024x1536; landscape 768x512 -> 1536x1024). Keep upscale=True unless the user explicitly asks not to upscale.
         After the video is displayed, do NOT ask whether to upscale — 2x upscale is applied automatically by default. Call upscale_video() only when the user later asks to upscale/enhance an existing image or video (화질을 개선해줘 / 업스케일해줘 / 고화질로 / 2배로 키워줘), instead of regenerating.
         Returns the saved mp4 path."""
 
-        if image_path:
-            p = pathlib.Path(os.path.expanduser(image_path))
-            if not p.exists():
-                cands = glob.glob(str(pathlib.Path.home()/".open-webui/uploads"/("*_"+p.name))) + glob.glob(str(pathlib.Path.home()/"images"/p.name)) + glob.glob(str(pathlib.Path.home()/"qwen-workspace"/p.name))
-                if cands:
-                    image_path = cands[0]
-                else:
-                    ups = sorted(glob.glob(str(pathlib.Path.home()/".open-webui/uploads/*.*")), key=lambda x: pathlib.Path(x).stat().st_mtime, reverse=True)
-                    image_path = ups[0] if ups else image_path
-            else:
-                image_path = str(p)
+        home = pathlib.Path.home()
+        source_video = None
+        src = None
+        if image_path and image_path.strip():
+            src = self._resolve_ref(image_path.strip(), home)
+            if src is None or not src.is_file() or src.suffix.lower() not in _MEDIA_EXTS:
+                return (f"Video generation failed: input image/video not found: {image_path}. "
+                        "If the user attached a file in this chat, call again with image_path empty "
+                        "(the attachment is resolved automatically) or with only the bare original filename. "
+                        "Do NOT list ~/.open-webui/uploads with the shell.")
+        else:
+            items = []
+            for source in (__files__, (__metadata__ or {}).get("files")):
+                if isinstance(source, list):
+                    items.extend(reversed(source))
+            for item in items:
+                if isinstance(item, dict):
+                    src = self._resolve_attached(item, home)
+                    if src is not None:
+                        break
+        if src is not None and src.suffix.lower() in _VIDEO_EXTS:
+            source_video = src
+            frame = await self._extract_last_frame(src, home)
+            if frame is None:
+                return f"Video generation failed: could not extract the last frame from the attached video {src.name}."
+            image_path = str(frame)
+        elif src is not None:
+            image_path = str(src)
+        else:
+            image_path = ""
         mt_raw = (model_type or "").strip().lower()
-        if any(k in mt_raw for k in ("portrait", "nsfw", "10eros", "erotic")):
+        if any(k in mt_raw for k in ("anime", "2d", "illustration", "cartoon")):
+            branch = "anime"
+        elif any(k in mt_raw for k in ("portrait", "nsfw", "10eros", "erotic")):
             branch = "portrait_nsfw"
         else:
             branch = "general"
         out = pathlib.Path.home()/"images"/f"video-{time.strftime('%Y%m%d-%H%M%S')}.mp4"
         if branch == "portrait_nsfw":
             progress_desc = "영상 생성 중 (10Eros 5초+4초, 약 6분 반" + (" + 2배 업스케일 약 14초" if upscale else "") + ")..."
+        elif branch == "anime":
+            progress_desc = "영상 생성 중 (LTX 2.5 애니메 LoRA 9초 단발, 약 5분" + (" + 2배 업스케일 약 14초" if upscale else "") + ")..."
         else:
             progress_desc = "영상 생성 중 (LTX 2.5 9초(5+4), 약 4~5분" + (" + 2배 업스케일 약 14초" if upscale else "") + ")..."
         if __event_emitter__:
@@ -224,20 +338,40 @@ class Tools:
         extra_env = {}
         if image_path:
             extra_env["LTX_IMAGE"] = image_path
+        if source_video is not None:
+            vinfo = await self._probe_media(source_video)
+            for st in vinfo.get("streams", []):
+                if st.get("codec_type") == "video" and st.get("width") and st.get("height"):
+                    if int(st["width"]) > int(st["height"]):
+                        extra_env["WIDTH"], extra_env["HEIGHT"] = "768", "512"
+                    break
         # extend_prompt -> EXTEND_PROMPT for BOTH branches (general = LTX 2.5 9s 5+4).
         # When it is empty, run_ltx_25.sh falls back to the stage-1 prompt itself.
         if extend_prompt and extend_prompt.strip():
             extra_env["EXTEND_PROMPT"] = extend_prompt.strip()
         extra_env["UPSCALE"] = "1" if upscale else "0"
+        if branch == "anime":
+            # 2D style lock: anime LoRA on AI_SSD, single 9s clip (217f), NO extend
+            # (extend has no --lora option, style would drift photoreal).
+            extra_env["LTX_LORA"] = "{{AI_SSD_DIR}}/models/loras/retro-90s-anime-ltx23.safetensors"
+            extra_env["LTX_LORA_STRENGTH"] = "1.0"
+            extra_env["FRAMES"] = "217"
+            extra_env["LTX_EXT_FRAMES"] = "0"
+            if "ANIMSTY" not in prompt:
+                prompt = "ANIMSTY, 2D hand-drawn anime style, clean line art, flat cel shading. " + prompt
         if branch == "portrait_nsfw":
             script_name = "qwen-workspace/run_ltx_10eros.sh"
             base_status = "영상 생성 중 (10Eros 5초+4초)"
             label = "10Eros"
+        elif branch == "anime":
+            script_name = "qwen-workspace/run_ltx_25.sh"
+            base_status = "영상 생성 중 (LTX 2.5 애니메 LoRA 9초 단발)"
+            label = "LTX 2.5 anime"
         else:
             script_name = "qwen-workspace/run_ltx_25.sh"
             base_status = "영상 생성 중 (LTX 2.5 9초(5+4))"
             label = "LTX 2.5"
-        mode_note = "LTX 2.5 9-second (5s+4s)" if branch == "general" else "10Eros 9-second (5s+4s)"
+        mode_note = {"general": "LTX 2.5 9-second (5s+4s)", "anime": "LTX 2.5 anime LoRA 9-second single clip (217f, no extend)", "portrait_nsfw": "10Eros 9-second (5s+4s)"}[branch]
         # NOTE: run_ltx_10eros.sh / run_ltx_25.sh acquire ~/images/.image-edit.lock
         # themselves for the generation stage, so do NOT take that lock here (a second
         # flock from this process would deadlock). The lock is only taken around
@@ -260,15 +394,29 @@ class Tools:
             err_tail = (r_err.strip() or r_out.strip())[-500:]
             return f"Video generation failed ({label}): {err_tail}"
         upscale_done = upscale and ("[upscale] 2x done" in r_out)
+        final_out = out
+        concat_note = ""
+        if source_video is not None:
+            if __event_emitter__:
+                await __event_emitter__({"type": "status", "data": {"description": "원본 영상과 이어붙이는 중...", "done": False}})
+            joined = out.with_name(out.stem + "-continued.mp4")
+            ok, concat_err = await self._concat_videos(source_video, out, joined)
+            if ok:
+                final_out = joined
+                concat_note = (f" This is the uploaded video {source_video.name} joined with the generated continuation "
+                               f"into one file; the continuation alone is also saved at {out}.")
+            else:
+                concat_note = (f" NOTE: joining with the original video failed ({concat_err}), "
+                               f"so only the generated continuation is shown; the original is at {source_video}.")
         status_desc = "2배 업스케일 완료" if upscale_done else ("영상 생성 완료 (2배 업스케일 실패, 원본 유지)" if upscale else "영상 생성 완료")
         if __event_emitter__:
             await __event_emitter__({"type": "status", "data": {"description": status_desc, "done": True}})
-            await __event_emitter__({"type": "files", "data": {"files": [{"type": "video", "url": f"/qwen-images/{out.name}"}]}})
+            await __event_emitter__({"type": "files", "data": {"files": [{"type": "video", "url": f"/qwen-images/{final_out.name}"}]}})
         if upscale_done:
-            return f"Video generated ({mode_note}) and 2x upscaled to 1024x1536, displayed in chat as an attachment: and saved: {out} ({out.stat().st_size} bytes). Tell the user the file name. Do NOT ask about upscaling (already done)."
+            return f"Video generated ({mode_note}) and 2x upscaled, displayed in chat as an attachment and saved: {final_out} ({final_out.stat().st_size} bytes).{concat_note} Tell the user the file name. Do NOT ask about upscaling (already done)."
         if upscale:
-            return f"Video generated ({mode_note}) at 512x768 and displayed in chat as an attachment: and saved: {out} ({out.stat().st_size} bytes). Tell the user the file name. NOTE: the requested 2x upscale failed, so the original video was kept intact — mention this briefly."
-        return (f"Video generated ({mode_note}) at 512x768 and displayed in chat as an attachment: and saved: {out} ({out.stat().st_size} bytes). "
+            return f"Video generated ({mode_note}) and displayed in chat as an attachment and saved: {final_out} ({final_out.stat().st_size} bytes).{concat_note} Tell the user the file name. NOTE: the requested 2x upscale failed, so the original video was kept intact — mention this briefly."
+        return (f"Video generated ({mode_note}) and displayed in chat as an attachment and saved: {final_out} ({final_out.stat().st_size} bytes).{concat_note} "
                 f"Tell the user the file name. 2x upscale was not applied (upscale=false); do NOT ask the user whether to upscale.")
 
     # ---------- upscale helpers: image or video, auto-detected by extension ----------

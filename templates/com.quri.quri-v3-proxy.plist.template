@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.quri.quri-v3-proxy</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-lc</string>
+    <string>exec "$HOME/open-webui-venv/bin/python" "$HOME/owui_shared/quri_v3_proxy.py"</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>QURI_PROXY_HOST</key><string>127.0.0.1</string>
+    <key>QURI_PROXY_PORT</key><string>8010</string>
+    <key>QURI_PROXY_INJECT_SYSTEM</key><string>0</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>StandardOutPath</key>
+  <string>{{QURI_SERVERS_DIR}}/quri-v3-proxy.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>{{QURI_SERVERS_DIR}}/quri-v3-proxy.err.log</string>
+</dict>
+</plist>

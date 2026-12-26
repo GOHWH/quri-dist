@@ -8,7 +8,7 @@ Apple Silicon Mac(32GB)에서 로컬 AI 비서 **Quri(큐리)** 스택을 새로
 | 대상 | macOS (Apple Silicon · arm64 · 32GB 이상) |
 | 표시 모델 | `{{AI_NAME}}` — 고정 설명 줄 `Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B` |
 | 도구 구성 | 1단계 기본 코어 10개(설치 시 ON) + 2단계 선택 확장 6개(체크리스트, 기본 OFF) = 16개 |
-| 최신 버전 | `v2026.12.25` (7판 개편 · oMLX 0.8.9 안내) · [CHANGELOG.md](CHANGELOG.md) |
+| 최신 버전 | `v2026.12.25` (7판 개편 · oMLX 0.8.9 안내 · 스마트 라우터 v3.2.3) · [CHANGELOG.md](CHANGELOG.md) |
 | 모델 다운로드 | 미포함 — [MODELS_GUIDE.md](MODELS_GUIDE.md) · `설치시작.command` 5번 메뉴 보조 |
 | 보안 | 개인정보·계정·키 0건 (`secret_and_privacy_scan.sh`) |
 
@@ -150,10 +150,11 @@ quri-dist-20261225/
 │   └── secret_and_privacy_scan.sh← 개인정보·비밀값 0건 게이트
 └── templates/
     ├── [함수·브리지]
-    │   ├── smart_router_v3_pipe.py   ← Quri ↔ Glimmer 스마트 라우터 Pipe (v3.1.3: 선제 /unload · 의도 잠금 점수 제외 · __task__ GPU 락 가드)
+    │   ├── smart_router_v3_pipe.py   ← Quri ↔ Glimmer 스마트 라우터 Pipe (v3.2.3: 수학 + 5영역 깊은 추론 라우팅 · 영문 수학 신호 · finish_reason SSE · thinking_budget 4,096 · temp 1.0 · max_tokens 6,144 · QURI thinking v3.2.1 규칙 롤백 · 선제 /unload · __task__ GPU 락 가드)
     │   ├── model_switcher.py         ← 모델 스위처 (sticky TTL · 워치독)
     │   ├── glimmer_bridge.py         ← Glimmer 호출·시크릿 마스킹·가드 상태 공유 모듈
-    │   ├── glimmer_router_filter.py  ← 코딩 · 알고리즘 Turn-1 라우팅 필터
+    │   ├── quri_v3_proxy.py          ← OpenAI 호환 라우터 프록시 (127.0.0.1:8010 · /v1/models quri-v3 1개 · smart_router_v3 라우팅 재사용)
+    │   ├── glimmer_router_filter.py  ← v1.0.1 레거시 코딩 Turn-1 라우팅 필터 (기본 비활성 · 단일 라우팅은 smart_router_v3)
     │   ├── cua_image_window_filter.py← v1.5.6: 최신 스크린샷 유지 · 루프 가드 · 의도 판별·인용구 마스킹 · UI 트리 경량화 · 도구 스키마 압축 · SSH 우회 차단 · 자문 · 하드스톱 필터
     │   └── holo2_worker.py           ← Holo2-4B GUI 좌표 워커 (FastAPI)
     ├── [내장 도구 14개 · → ~/owui_shared/]
@@ -170,12 +171,15 @@ quri-dist-20261225/
     │   ├── consolidate_memory.py               → ~/qwen-workspace/memory-consolidation/consolidate_memory.py (755)
     │   ├── unload_omlx_all.sh                  → ~/images/ (755 · oMLX 전체 언로드 공통 헬퍼)
     │   ├── upscale_image.sh · upscale_video.sh → ~/qwen-workspace/ (755)
-    │   └── upscale_pipe.py · upscale_image.py  → ~/upscalers/
+    │   ├── upscale_pipe.py · upscale_image.py  → ~/upscalers/
+    │   ├── save_bench_results.py               → ~/qwen-workspace/ (755 · oMLX 벤치 결과 JSON+요약 MD 저장)
+    │   └── 벤치결과저장.command                → ~/qwen-workspace/ (755 · 더블클릭 런처)
     ├── [로컬 MCP 서버 2개 · → ~/.quri/servers/]
     │   ├── qwen_local_tools.py           ← server:qwen-local-tools (stdio MCP 서버)
     │   ├── mcpo-config.template.json     ← mcpo 설정 (cua-driver + qwen-local-tools)
     │   ├── run-mcpo.sh                   ← mcpo 실행 래퍼 (MCPO_API_KEY 를 secrets.env 에서 읽음 · 755)
-    │   └── com.quri.mcpo-qwen.plist.template ← launchd 등록용 예시 plist
+    │   ├── com.quri.mcpo-qwen.plist.template ← launchd 등록용 예시 plist
+    │   └── com.quri.quri-v3-proxy.plist.template ← 라우터 프록시 launchd 예시 plist (127.0.0.1:8010)
     ├── [oMLX 권장 튜닝 템플릿]
     │   ├── settings.template.json       ← 인증 키·모델 경로·MCP 경로·서버 별칭을 제거한 순수 튜닝값 (개인정보 0건)
     │   └── model_settings.template.json ← 모델별 순수 튜닝값 (Qwen4 · Glimmer · text_encoder · gemma-3-12b · Holo2)
@@ -259,10 +263,12 @@ quri-dist-20261225/
   ```
 
   상시 실행하려면 `~/.quri/servers/com.quri.mcpo-qwen.plist` 를 `~/Library/LaunchAgents/` 에 복사한 뒤 `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.quri.mcpo-qwen.plist` 로 올립니다. `CuaDriver.app` 의 `cua-driver` 실행 파일이 `~/.local/bin/cua-driver` 에 있어야 합니다(없으면 `~/.quri/servers/mcpo-config.json` 의 `cua-driver` command 경로를 고치세요).
-- **이미지 언로드 수정**: `image_edit`·`image_gen_qwen` 은 실행 전 `/api/status.loaded_models` 기준으로 로드된 모델을 전부 언로드하고 `models_loading=0` 을 확인한 뒤에만 mflux 를 시작합니다(실패 시 fail-closed). `smart_router_v3` v3.1.3 은 백그라운드 `__task__`(제목·태그) 생성이 `~/images/.image-edit.lock` GPU 락 점유 중이거나 로드된 모델이 없을 때 즉시 스킵합니다. 중간 단계 접기(`ui.collapseIntermediateSteps=true`)는 관리자 계정이 있는 DB 에서 `register_owui.py --apply` 가 `user.settings` 에 병합합니다.
+- **이미지 언로드 수정**: `image_edit`·`image_gen_qwen` 은 실행 전 `/api/status.loaded_models` 기준으로 로드된 모델을 전부 언로드하고 `models_loading=0` 을 확인한 뒤에만 mflux 를 시작합니다(실패 시 fail-closed). `smart_router_v3` v3.2.3 은 백그라운드 `__task__`(제목·태그) 생성이 `~/images/.image-edit.lock` GPU 락 점유 중이거나 로드된 모델이 없을 때 즉시 스킵합니다. 중간 단계 접기(`ui.collapseIntermediateSteps=true`)는 관리자 계정이 있는 DB 에서 `register_owui.py --apply` 가 `user.settings` 에 병합합니다.
 - **만화 번역(Koharu)**: `koharu_translate` 는 `/Applications/Koharu.app` **0.128.0** 과 Koharu 비전 모델 캐시(`koharu_job.py` 의 `AI_SSD_STORE`, 설치 시 기본 `/Volumes/AI_SSD/koharu-cache/store`)가 필요합니다. 첫 실행 때 약 977MB 비전 모델(Layout HighRes·Hayai OCR·LaMa)을 내려받고, 번역은 oMLX의 `Muse-Glimmer-1.5-30B-Uncensored-MLX-4bit`로 합니다. `~/.koharu/config.toml` 과 `~/qwen-workspace/koharu/koharu_job.py`·`koharu_mcp.py` 는 install 이 렌더·배치하며, `koharu_translate` 는 oMLX 전체 언로드 → detect·OCR·inpaint → Glimmer 번역 → PNG → Qwen4 재로드 순서로 동작합니다.
 - **개인 파일 검색**: `personal_search`(`search_personal_files`)는 `~/qwen-workspace`·`~/Documents`·`~/Desktop`·`~/Downloads` 를 파일명·내용으로 검색합니다(자격증명·토큰·`.open-webui` 등 차단 경로 제외, TCC 막힌 폴더는 루트별 타임아웃으로 건너뜀). macOS 전체 디스크 접근 권한은 사용자가 직접 허용해야 합니다.
-- **영상·업스케일**: `video_gen` 은 `~/qwen-workspace/run_ltx_25.sh`·`run_ltx_10eros.sh` 를 호출하고, 두 스크립트는 공통 헬퍼 `~/images/unload_omlx_all.sh`(755 · 실패 시 LTX 중단)와 `~/ltx-2-mlx-venv/bin/ltx-2-mlx`, `~/upscalers/spandrel-venv/bin/python`(업스케일러)을 사용합니다. 해당 venv와 업스케일 모델(`~/upscalers/models/2xNomosUni_span_multijpg.pth`)은 모델과 함께 별도로 준비하세요(없으면 업스케일만 실패하고 원본 영상은 유지됩니다). **영상(`LTX 2.5`·`LTX 2.3 10Eros`)은 생성 직후 기본 자동 2배 업스케일**(`UPSCALE=1`)이고, **이미지 업스케일링은 화질 향상 요청 시 쓰는 추가(수동) 기능** — 도구 `upscale_video` 가 확장자로 영상·이미지를 자동 분기해 2배 업스케일합니다.
+- **영상·업스케일**: `video_gen` 은 `~/qwen-workspace/run_ltx_25.sh`·`run_ltx_10eros.sh` 를 호출하고, 두 스크립트는 공통 헬퍼 `~/images/unload_omlx_all.sh`(755 · 실패 시 LTX 중단)와 `~/ltx-2-mlx-venv/bin/ltx-2-mlx`, `~/upscalers/spandrel-venv/bin/python`(업스케일러)을 사용합니다. 해당 venv와 업스케일 모델(`~/upscalers/models/2xNomosUni_span_multijpg.pth`)은 모델과 함께 별도로 준비하세요(없으면 업스케일만 실패하고 원본 영상은 유지됩니다). **영상(`LTX 2.5`·`LTX 2.3 10Eros`)은 생성 직후 기본 자동 2배 업스케일**(`UPSCALE=1`)이고, **이미지 업스케일링은 화질 향상 요청 시 쓰는 추가(수동) 기능** — 도구 `upscale_video` 가 확장자로 영상·이미지를 자동 분기해 2배 업스케일합니다. **업로드 영상 이어붙이기**: 채팅에 첨부한 영상을 입력으로 주면(또는 `generate_video` 를 바로 호출하면) 마지막 프레임을 추출해 이어지는 영상을 생성한 뒤 원본과 이어 붙여 `*-continued.mp4` 하나로 돌려줍니다(가로 원본은 `768×512` 로 생성 · 연속분 단독 파일도 보존). `10Eros`(portrait_nsfw)·`anime` 은 프롬프트 구체화 규칙을 강화했고, `10Eros` 는 해부학·성별 혼선 방지 네거티브 12개를 추가했습니다(`anime` 규칙은 `general` 에 적용하지 않음).
+- **OpenAI 호환 라우터 프록시(선택)**: `~/owui_shared/quri_v3_proxy.py` 는 `smart_router_v3` 의 라우팅을 그대로 재사용하는 OpenAI 호환 서버입니다(기본 `127.0.0.1:8010`, `/v1/models` 는 `quri-v3` 1개, `/v1/chat/completions` 는 일상·비전·도구=QURI / 코딩·깊은 추론=Glimmer, sticky 180초 · 직렬화 락 · 시스템 프롬프트 주입 기본 꺼짐 · API 키 불필요). 상시 실행하려면 `~/.quri/servers/com.quri.quri-v3-proxy.plist` 를 `~/Library/LaunchAgents/` 에 복사해 `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.quri.quri-v3-proxy.plist` 로 올립니다.
+- **벤치 결과 저장**: `~/qwen-workspace/save_bench_results.py`(+ `벤치결과저장.command`)는 oMLX 벤치(Performance·Intelligence) 결과를 읽기 전용 API 로 가져와 `~/qwen-workspace/bench-results/` 에 날짜·시각 JSON 과 요약 MD 로 저장합니다(덮어쓰기 없음 · 자격증명 마스킹 · 진행 중이면 경고 · 결과가 없으면 안내).
 - **oMLX 권장 설정 (원본 라이브 기준 · oMLX 0.8.9)**: 개인 키·경로·호스트 별칭을 제거한 순수 튜닝 템플릿을 포함합니다 — `templates/omlx/settings.template.json` · `templates/omlx/model_settings.template.json`. `install.sh --apply`(또는 `python3 scripts/apply_omlx_tuning.py --apply`)가 기존 `~/.omlx/settings.json`·`model_settings.json` 을 `.bak-날짜` 로 백업한 뒤 **튜닝 키만** 병합하며, 인증 키 · `model_dir(s)` · `mcp.config_path` · `server_aliases` 등은 그대로 보존합니다. `~/.omlx/settings.json` 이 아직 없으면 oMLX.app 첫 실행 마법사(모델 폴더·포트·API 키)를 방해하지 않도록 새로 만들지 않고 템플릿을 `~/.quri/omlx/settings.template.json` 에 보관하며, 첫 실행 뒤 `bash scripts/install.sh --apply` 를 다시 실행하면 병합됩니다(`model_settings.json` 은 없으면 템플릿으로 바로 생성). 권장값: `sampling.max_context_window` **49152** · Qwen4 per-model `max_context_window` **49152** · `turboquant_kv_enabled` **false**(bf16 KV) · `scheduler.max_concurrent_requests` **2** · Qwen4-35B-A3B `dflash_enabled` **true**(드래프터 `Qwen4-35B-A3B-Dflash2`) · `integrations.splash_exact_cached_states` **false**
 
 ### 모델 목록(드롭다운) — `{{AI_NAME}}` 1개만 표시
@@ -356,10 +362,13 @@ A. `bash scripts/secret_and_privacy_scan.sh .` 를 실행하면 0건인지 검�
 
 ### 변경 이력 요약
 
-- **7판 (`quri-dist-20261225`, 2026-12-25)** — 도구 16/16 완전체(`내장 14 + 로컬 서버 2`, 외부 PC 원격 제어 도구 제외) · `cua_image_window` **v1.6.2** · `koharu_translate` **v1.0.3** · `personal_search` · 메모리 3계층 가드 · `smart_router_v3` **v3.1.3** · oMLX **0.8.9** 안내 · 모델 숨김(`{{AI_NAME}}` 1개만 표시) 반영
+- **7판 (`quri-dist-20261225`, 2026-12-25)** — 도구 16/16 완전체(`내장 14 + 로컬 서버 2`, 외부 PC 원격 제어 도구 제외) · `cua_image_window` **v1.6.2** · `koharu_translate` **v1.0.3** · `personal_search` · 메모리 3계층 가드 · `smart_router_v3` **v3.2.3** · oMLX **0.8.9** 안내 · 모델 숨김(`{{AI_NAME}}` 1개만 표시) 반영
   - **oMLX 순수 튜닝 템플릿 추가 (2026-12-26)** — `templates/omlx/settings.template.json` · `model_settings.template.json`(개인 키·경로·호스트 별칭 제거) · `scripts/apply_omlx_tuning.py` 안전 병합(기존 설정 `.bak-날짜` 백업 · 인증/모델 경로 보존) · `install.sh`/`verify.sh` 연결
   - **업스케일 적용 범위 문서화 (2026-12-26)** — `2xNomosUni_span_multijpg` 2배 업스케일: 영상(`LTX 2.5`·`LTX 2.3 10Eros`)은 생성 직후 기본 자동(`UPSCALE=1`, `512×768 → 1024×1536`) · 이미지 업스케일링은 화질 향상 요청 시 쓰는 추가(수동) 기능(`upscale_video`, 확장자로 영상·이미지 자동 분기)
   - **모델 표시명 `{{AI_NAME}}` (v3 접미사 제거, 2026-12-26)** — 모델 드롭다운·함수 표시명(`name`·`manifest.title`·Pipe `title`)에서 `v3`를 떼어 `{{AI_NAME}}`만 표시. 내부 ID `smart_router_v3` · `smart_router_v3_pipe.py` 파일명 · 고정 설명 줄 `Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B` 는 그대로
+  - **스마트 라우터 `v3.2.3` (2026-12-26)** — 수학 + 5영역(논리 퍼즐·과학/통계·계약 충돌·시스템 설계·다중 제약 최적화) 깊은 추론 라우팅 + 영문 수학 문장제 신호(probability·percent·ratio 등, 강한 질문/숫자 2개 이상 결합 시) 추가 · Glimmer 응답 `finish_reason`(length 포함) SSE 전달 · `thinking_budget 4,096` · `temp 1.0` · `max_tokens 6,144` · 응답 `content` 가 없으면 300초 중단/폴백 또는 안내 · QURI thinking 은 동적 배분(`reserve=min(max(max_tokens//4,128),1024)`, `budget=min(4096,max_tokens-reserve)`, `budget<384` 면 OFF) v3.2.1 규칙으로 롤백(답 먼저 지시 제거 · max_tokens 무변경) · Open WebUI `<attached_files>` 메타데이터를 점수화 전에 제거 · 영상 첨부/영상 이어붙이기 작업은 QURI 로 라우팅
+  - **LCB 50 실측 신기록 (`v3.2.0` 기준, 2026-12-26)** — **`49/50 (98.0%) · 37분 58초`** (기존 v3 `48/50 · 38분 44초` 대비 `+1문제 · −46.2초`, `abc337_e` 신규 통과, 잘림·폴백·오류 0 · 전 64콜 `temp 1.0` · `max_tokens 6,144` · `thinking_budget 4,096`)
+  - **라우터 프록시 · 벤치 저장 · 영상 이어붙이기 (2026-12-26)** — OpenAI 호환 라우터 프록시(`127.0.0.1:8010` · `/v1/models` `quri-v3` 1개 · `templates/quri_v3_proxy.py` + `com.quri.quri-v3-proxy.plist.template`) · oMLX 벤치 결과 저장 스크립트(`templates/save_bench_results.py` · `벤치결과저장.command`) · `generate_video` 업로드 영상 이어붙이기(마지막 프레임 추출 → 연속 생성 → `*-continued.mp4` concat · 가로 `768×512`)와 `10Eros`/`anime` 프롬프트 구체화(`general` 미적용) · `run_ltx_10eros.sh` 해부학·성별 혼선 방지 네거티브 12개 · `glimmer_router_filter` v1.0.1 레거시 필터 비활성(`is_active=0` · `valves.enabled=false`, 단일 라우팅) · oMLX 순수 튜닝 템플릿(`templates/omlx/` · `scripts/apply_omlx_tuning.py` 안전 병합)은 위 2026-12-26 항목
   - `cua_image_window` **v1.6.2** — 2단계 턴 서킷 브레이커 `[TURN-BRAKE]` Soft→Hard · `~/.open-webui/uploads` 전체 나열 차단 `SCOPE_VIOLATION` · 도구 출력 3,000자 초과 Head/Tail 다이제스트 · provider_batch 언랩·UI 트리 슬림
   - `koharu_translate` **v1.0.3** — Koharu 0.128.0 만화 번역 래퍼: oMLX 전체 언로드 → detect·OCR·inpaint → Glimmer 번역 → PNG → 재로드 · 0블록 해시 캐시 `no_text_cache.json` + `koharu_job.py`·`koharu_mcp.py`·`koharu_config.toml`(→ `~/.koharu/config.toml`)
   - `personal_search` — `search_personal_files` 개인 파일·메모 통합 검색 v1.1.0 · 차단 경로 제외 · 루트별 TCC 타임아웃

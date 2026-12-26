@@ -39,7 +39,9 @@ for rel in README.md MODELS_GUIDE.md 설치시작.command \
   templates/run_ltx_25.sh templates/run_ltx_10eros.sh templates/unload_omlx_all.sh templates/upscale_image.sh templates/upscale_video.sh \
   templates/upscale_pipe.py templates/upscale_image.py \
   templates/qwen_local_tools.py templates/mcpo-config.template.json templates/run-mcpo.sh \
-  templates/com.quri.mcpo-qwen.plist.template; do
+  templates/com.quri.mcpo-qwen.plist.template \
+  templates/quri_v3_proxy.py templates/com.quri.quri-v3-proxy.plist.template \
+  templates/save_bench_results.py templates/벤치결과저장.command; do
   if [[ -s "$PACK_DIR/$rel" ]]; then ok "파일 $rel"; else fail "파일 없음/빈 파일: $rel"; fi
 done
 for sh in "$PACK_DIR"/scripts/*.sh "$PACK_DIR"/templates/*.sh; do
@@ -49,6 +51,8 @@ for sh in "$PACK_DIR"/scripts/*.sh "$PACK_DIR"/templates/*.sh; do
 done
 if bash -n "$PACK_DIR/설치시작.command" 2>/dev/null; then ok "bash -n 설치시작.command"; else fail "bash -n 설치시작.command"; fi
 if [[ -x "$PACK_DIR/설치시작.command" ]]; then ok "실행권한 755 설치시작.command"; else warn "실행권한 없음: 설치시작.command"; fi
+if bash -n "$PACK_DIR/templates/벤치결과저장.command" 2>/dev/null; then ok "bash -n templates/벤치결과저장.command"; else fail "bash -n templates/벤치결과저장.command"; fi
+if [[ -x "$PACK_DIR/templates/벤치결과저장.command" ]]; then ok "실행권한 755 templates/벤치결과저장.command"; else warn "실행권한 없음: templates/벤치결과저장.command"; fi
 
 # 1b) oMLX 튜닝 템플릿 (JSON 파싱 · 필수 튜닝값 · 개인 키/경로 0건)
 echo "-- 1b. oMLX 튜닝 템플릿"
@@ -149,6 +153,62 @@ else
   fail "oMLX 튜닝 템플릿 검증 실패"; cat /tmp/quri_omlx_tpl_check.txt
 fi
 
+# 1c) owui_seed.json · 라우터 v3.2.3 정합성 (표시명 {{AI_NAME}} 유지 · glimmer_router 레거시 비활성 · video_gen anime · 10Eros 네거티브)
+echo "-- 1c. owui_seed.json · 라우터 v3.2.3 정합성"
+if python3 - "$PACK_DIR" >/tmp/quri_seed_check.txt 2>&1 <<'PY'
+import json, os, sys
+pack = sys.argv[1]
+errs = []
+d = json.load(open(os.path.join(pack, "templates/owui_seed.json"), encoding="utf-8"))
+sr = d["functions"]["smart_router_v3"]
+if sr.get("name") != "{{AI_NAME}}": errs.append("smart_router_v3 name=%r" % (sr.get("name"),))
+man = sr.get("meta", {}).get("manifest", {})
+if man.get("title") != "{{AI_NAME}}": errs.append("smart_router_v3 manifest.title=%r" % (man.get("title"),))
+if man.get("version") != "3.2.3": errs.append("smart_router_v3 manifest.version=%r" % (man.get("version"),))
+if sr.get("meta", {}).get("description") != "Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B": errs.append("smart_router_v3 meta.description")
+md = d["models"]["smart_router_v3"]
+if md.get("name") != "{{AI_NAME}}": errs.append("model smart_router_v3 name=%r" % (md.get("name"),))
+if md.get("description") != "Quri v3 - Qwen4 35B A3B + Muse Glimmer 1.5 30B": errs.append("model smart_router_v3 description")
+gr = d["functions"]["glimmer_router"]
+if int(gr.get("is_active", 1)) != 0: errs.append("glimmer_router is_active=%r (기대 0)" % (gr.get("is_active"),))
+if gr.get("valves", {}).get("enabled") is not False: errs.append("glimmer_router valves.enabled=%r (기대 false)" % (gr.get("valves", {}).get("enabled"),))
+if gr.get("meta", {}).get("manifest", {}).get("version") != "1.0.1": errs.append("glimmer_router manifest.version")
+vg = None
+for sp in d["tools"]["video_gen"]["specs"]:
+    if sp.get("name") == "generate_video": vg = sp
+if vg is None: errs.append("video_gen generate_video spec missing")
+else:
+    if "anime" not in vg.get("parameters", {}).get("properties", {}).get("model_type", {}).get("enum", []): errs.append("video_gen model_type enum anime missing")
+    if "CONTINUING AN UPLOADED VIDEO" not in vg.get("description", ""): errs.append("video_gen description continuation rule missing")
+rt = open(os.path.join(pack, "templates/smart_router_v3_pipe.py"), encoding="utf-8").read()
+if not rt.startswith('"""\ntitle: {{AI_NAME}}\n'): errs.append("router header title is not {{AI_NAME}}")
+if "\nversion: 3.2.3\n" not in rt[:4000]: errs.append("router version is not 3.2.3")
+for tok in ("GLIMMER_MAX_TOKENS_CAP", "GLIMMER_THINKING_BUDGET", "_apply_quri_thinking_plan", "score_deep_reasoning", "strip_attached_files"):
+    if tok not in rt: errs.append("router missing " + tok)
+vt = open(os.path.join(pack, "templates/video_gen.py"), encoding="utf-8").read()
+for tok in ("_extract_last_frame", "_concat_videos", "-continued.mp4", 'branch = "anime"'):
+    if tok not in vt: errs.append("video_gen.py missing " + tok)
+gt = open(os.path.join(pack, "templates/glimmer_router_filter.py"), encoding="utf-8").read()
+if "\nversion: 1.0.1\n" not in gt[:1000]: errs.append("glimmer_router_filter version is not 1.0.1")
+if "enabled: bool = Field(default=False" not in gt: errs.append("glimmer_router_filter not disabled by default")
+lt = open(os.path.join(pack, "templates/run_ltx_10eros.sh"), encoding="utf-8").read()
+for tok in ("futanari", "hermaphrodite", "intersex", "penis on woman", "female with penis", "mixed genitalia", "fused bodies", "bad anatomy", "deformed genitalia", "extra limbs", "extra hands", "extra legs"):
+    if tok not in lt: errs.append("run_ltx_10eros.sh missing negative: " + tok)
+px = open(os.path.join(pack, "templates/quri_v3_proxy.py"), encoding="utf-8").read()
+if 'MODEL_ID = "quri-v3"' not in px or '"8010"' not in px: errs.append("quri_v3_proxy.py model/port mismatch")
+pl = open(os.path.join(pack, "templates/com.quri.quri-v3-proxy.plist.template"), encoding="utf-8").read()
+if "{{QURI_SERVERS_DIR}}/quri-v3-proxy.out.log" not in pl or "com.quri.quri-v3-proxy" not in pl: errs.append("quri-v3-proxy plist template mismatch")
+if errs:
+    for e in errs: print("ERROR:", e)
+    sys.exit(1)
+print("OK seed: smart_router_v3 3.2.3 · {{AI_NAME}} · glimmer_router off · video_gen anime · 10Eros 12 negatives · proxy")
+PY
+then
+  ok "owui_seed.json · 라우터 v3.2.3 정합성 (표시명 {{AI_NAME}} · glimmer_router 비활성 · video_gen anime · 10Eros 네거티브 12 · 프록시)"
+else
+  fail "owui_seed.json · 라우터 v3.2.3 정합성 실패"; cat /tmp/quri_seed_check.txt
+fi
+
 # 2) Python 컴파일 (팩 안에 __pycache__ 를 만들지 않도록 compile() 사용)
 echo "-- 2. Python 컴파일"
 COMPILE_RC=0
@@ -230,6 +290,8 @@ if [[ "$PACK_ONLY" -eq 0 ]]; then
            "$HOME/upscalers/upscale_pipe.py" "$HOME/upscalers/upscale_image.py" \
            "$QURI_DIR/servers/qwen_local_tools.py" "$QURI_DIR/servers/mcpo-config.json" \
            "$QURI_DIR/servers/run-mcpo.sh" "$QURI_DIR/servers/com.quri.mcpo-qwen.plist" \
+           "$HOME/owui_shared/quri_v3_proxy.py" "$QURI_DIR/servers/com.quri.quri-v3-proxy.plist" \
+           "$HOME/qwen-workspace/save_bench_results.py" "$HOME/qwen-workspace/벤치결과저장.command" \
            "$QURI_DIR/system_prompt.md" "$QURI_DIR/owui_seed.json"; do
     if [[ -f "$f" ]]; then
       left="$(grep -v -e '{{OMLX_API_KEY}}' -e '{{MCPO_API_KEY}}' "$f" | grep -c '{{' || true)"
@@ -311,14 +373,20 @@ def check(cond, msg):
     print(("PASS" if cond else "FAIL"), msg)
     ok = ok and bool(cond)
 
-# 함수 3/3
-need_fn = ["smart_router_v3", "glimmer_router", "cua_image_window"]
+# 함수 3/3 등록 — smart_router_v3 · cua_image_window 활성 / glimmer_router 레거시 비활성(단일 라우팅)
+need_fn = [("smart_router_v3", 1), ("cua_image_window", 1), ("glimmer_router", 0)]
 fn_act = 0
-for f in need_fn:
+for f, want in need_fn:
     a = one("select is_active from function where id=?", (f,))
-    check(a == 1, f"function {f} active={a}")
+    check(a == want, f"function {f} active={a} (기대 {want})")
     fn_act += 1 if a == 1 else 0
-print(f"COUNT 함수 {fn_act}/3 활성")
+gv_raw = one("select valves from function where id='glimmer_router'")
+try:
+    gv_en = json.loads(gv_raw or "{}").get("enabled", True)
+except Exception:
+    gv_en = None
+check(gv_en is False, f"function glimmer_router valves.enabled={gv_en} (기대 false · 단일 라우팅)")
+print(f"COUNT 함수 활성 {fn_act}/3 (등록 3: smart_router_v3 · cua_image_window 활성 / glimmer_router 레거시 비활성)")
 # cua_image_window v1.6.2 반영 확인
 fv = one("select json_extract(meta,'$.manifest.version') from function where id='cua_image_window'")
 check(fv == "1.6.2", f"function cua_image_window version={fv} (기대 1.6.2)")
@@ -329,11 +397,11 @@ for _tid, _tok in (("koharu_translate", "NO_TEXT_BLOCKS"), ("personal_search", "
     _tc = one("select content from tool where id=?", (_tid,)) or ""
     check(_tok in _tc, f"tool {_tid} content has {_tok}")
 check("1.0.3" in (one("select content from tool where id='koharu_translate'") or ""), "tool koharu_translate version 1.0.3")
-# smart_router_v3 v3.1.3 반영 확인
+# smart_router_v3 v3.2.3 반영 확인
 srv = one("select json_extract(meta,'$.manifest.version') from function where id='smart_router_v3'")
-check(srv == "3.1.3", f"function smart_router_v3 version={srv} (기대 3.1.3)")
+check(srv == "3.2.3", f"function smart_router_v3 version={srv} (기대 3.2.3)")
 srtxt = one("select content from function where id='smart_router_v3'") or ""
-check('HOLO2_PREEMPT_TIMEOUT", "2.0"' in srtxt and "HOLO2_PREEMPT_TIMEOUT" in srtxt and "strip_intent_lock" in srtxt and "_try_acquire_task_gpu_lock" in srtxt and "TASK_GPU_LOCK_PATH" in srtxt, "function smart_router_v3 has v3.1.3 features (Holo2 선제 /unload timeout=2.0 · strip_intent_lock · __task__ GPU 락 가드)")
+check(all(x in srtxt for x in ('HOLO2_PREEMPT_TIMEOUT", "2.0"', "HOLO2_PREEMPT_TIMEOUT", "strip_intent_lock", "_try_acquire_task_gpu_lock", "TASK_GPU_LOCK_PATH", "GLIMMER_MAX_TOKENS_CAP", "GLIMMER_THINKING_BUDGET", "_apply_quri_thinking_plan", "score_deep_reasoning", "finish_reason", "strip_attached_files")), "function smart_router_v3 has v3.2.3 features (Holo2 선제 /unload timeout=2.0 · strip_intent_lock · __task__ GPU 락 가드 · 깊은 추론 라우팅 · thinking_budget · finish_reason · attached_files 제거)")
 # image_edit / image_gen_qwen 언로드 수정
 for _tid in ("image_edit", "image_gen_qwen"):
     _tt = one("select content from tool where id=?", (_tid,)) or ""
@@ -505,6 +573,6 @@ PY
 fi
 
 echo
-echo "도구 카운트 기준: 내장 14 / 로컬 서버 2 / 함수 3 / 도구 16개 (외부 PC 원격 제어 도구 제외) · 모델 표시 1({{AI_NAME}}) + 숨김 14 · 2단계 설정(기본 코어 10 + 선택 확장 ${EXTRAS:-none})"
+echo "도구 카운트 기준: 내장 14 / 로컬 서버 2 / 함수 3(활성 2 + glimmer_router 레거시 비활성) / 도구 16개 (외부 PC 원격 제어 도구 제외) · 모델 표시 1({{AI_NAME}}) + 숨김 14 · 2단계 설정(기본 코어 10 + 선택 확장 ${EXTRAS:-none})"
 echo "리포트: PASS=$PASS WARN=$WARN FAIL=$FAIL"
 [[ "$FAIL" -eq 0 ]]

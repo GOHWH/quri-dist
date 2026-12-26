@@ -1,10 +1,12 @@
 """
 title: {{AI_NAME}}
-description: Smart Router Pipe v3 — 일상·비전·번역·도구/원격 작업은 큐리(QURI), 코딩·알고리즘·복잡한 로직·디버깅은 글리머(Glimmer 1.5)가 직접 최종 응답. 글리머 sticky TTL 180초(재질문 재스왑 0회), 제목·태그 등 백그라운드 생성 요청은 스왑 금지, 과거 턴 이미지 sanitize, 오류 시 QURI 폴백. [USER-INTENT-LOCK] tail 은 라우터 점수화 전에 제거(코딩 다음 턴 오라우팅 방지), 대형 비GUI 프롬프트·compaction 요약 전에는 Holo2 선제 /unload. QURI 경로에서는 기존 도구 14개와 시스템 프롬프트를 그대로 사용한다. v3.1.3: 백그라운드 __task__(제목·태그)는 공유 GPU 락(.image-edit.lock) 점유 중이거나 로드된 모델이 없으면 스킵해 mflux 도중 QURI 자동 재로드를 막는다.
-version: 3.1.3
+description: Smart Router Pipe v3 — 일상·비전·번역·도구/원격 작업은 큐리(QURI), 코딩·알고리즘·복잡한 로직·디버깅은 글리머(Glimmer 1.5)가 직접 최종 응답. 글리머 sticky TTL 180초(재질문 재스왑 0회), 제목·태그 등 백그라운드 생성 요청은 스왑 금지, 과거 턴 이미지 sanitize, 오류 시 QURI 폴백. [USER-INTENT-LOCK] tail 은 라우터 점수화 전에 제거(코딩 다음 턴 오라우팅 방지), 대형 비GUI 프롬프트·compaction 요약 전에는 Holo2 선제 /unload. QURI 경로에서는 기존 도구 14개와 시스템 프롬프트를 그대로 사용한다. v3.1.3: 백그라운드 __task__(제목·태그)는 공유 GPU 락(.image-edit.lock) 점유 중이거나 로드된 모델이 없으면 스킵해 mflux 도중 QURI 자동 재로드를 막는다. v3.1.4: Open WebUI <attached_files> 메타데이터(UUID 포함)를 라우팅 점수화 전에 제거하고, 영상 첨부·"영상이 이어지게 만들어줘" 같은 영상 작업은 QURI로 보낸다. v3.2.0: 수학·논리 퍼즐·과학/통계·계약 충돌 분석·시스템 설계/트러블슈팅·다중 제약 최적화(score_deep_reasoning, math_routing 기본 True)도 Glimmer로 보낸다. Glimmer 응답은 thinking_budget(추론 상한)을 싣고, SSE 래퍼로 finish_reason(length 포함)을 그대로 전달하며, content가 없으면 300초 중단/폴백 또는 EMPTY_NOTICE로 안내한다. Glimmer temperature 1.0, max_tokens 상한 6144(thinking 4096 + 답변 2048). v3.2.1: QURI 경로도 max_tokens에 맞춰 thinking_budget을 동적으로 줄이고 답변 몫을 예약한다. v3.2.2: 영문 수학 문장제 신호(probability·percent·ratio 등, 강한 질문/숫자 2개 이상과 결합 시)도 Glimmer로 보낸다. v3.2.3: 3차 벤치(370/480, 잘림 58) 후 QURI thinking만 v3.2.1 규칙으로 롤백(reserve=min(max(max_tokens//4,128),1024), budget=min(4096,max_tokens-reserve), budget<384이면 OFF, 답 먼저 지시 제거), 영문 수학 신호는 유지. max_tokens 자체는 늘리지 않는다.
+version: 3.2.3
 """
 
 from __future__ import annotations
+
+from contextlib import aclosing
 
 import json
 import os
@@ -17,6 +19,7 @@ from typing import Any, AsyncGenerator, Optional
 
 import fcntl
 import httpx
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 _SHARED_DIR = str(Path.home() / "owui_shared")
@@ -29,12 +32,25 @@ QURI_ID = ms.QURI_ID
 GLIMMER_ID = ms.GLIMMER_ID
 OMLX_BASE = ms.OMLX_BASE
 
-# ---- v2 확정값 유지: 글리머 code 모드 (temp 0.25, reasoning_effort low, max_tokens 12288) ----
-GLIMMER_TEMPERATURE = 0.25
-GLIMMER_MAX_TOKENS = 12288
+# ---- v3.2: 글리머 code/추론 모드 (temp 1.0 — 사용자 지시, reasoning_effort low, max_tokens 6144) ----
+GLIMMER_TEMPERATURE = 1.0                   # 이번에는 유지, 별도 A/B
 GLIMMER_REASONING_EFFORT = "low"
+GLIMMER_MAX_TOKENS_CAP = 6144                # 사용자 확정(2026-12-26): Q84/Q85 실측 최대 5,719 tok → 6144
+GLIMMER_DEFAULT_MAX_TOKENS = 6144            # 요청에 max_tokens가 없을 때
+GLIMMER_THINKING_BUDGET = 4096               # 약 214초 지점에서 thinking 종료 강제
+GLIMMER_ANSWER_RESERVE = 2048                # 최종 답변 몫 (4096 + 2048 = 6144)
+GLIMMER_NO_CONTENT_DEADLINE = 300.0          # 이 시간까지 content 0이면 중단 후 폴백
+GLIMMER_FALLBACK_LATEST = 360.0              # 이보다 늦으면 폴백하지 않고 안내만
+FALLBACK_MAX_TOKENS = 4096
+FALLBACK_THINKING_BUDGET = 1024
+# 숫자를 넣지 않습니다(채점기가 답으로 오인하지 않게).
+EMPTY_NOTICE = "추론이 길어져 최종 답변을 만들지 못했습니다. 질문을 나누어 다시 요청해 주세요."
 QURI_FALLBACK_TEMPERATURE = 0.4
 QURI_FALLBACK_MAX_TOKENS = 6144
+# v3.2.3: QURI thinking은 v3.2.1 규칙으로 롤백(2차 벤치 379/480·잘림 20이 3차 분할 방식보다 나았음).
+# reserve=min(max(max_tokens//4,128),1024), budget=min(4096,max_tokens-reserve), budget<384이면 OFF.
+QURI_THINKING_BUDGET_CAP = 4096
+QURI_THINKING_MIN_BUDGET = 384
 
 IMAGE_PLACEHOLDER = "[이전 이미지 생략됨]"
 ROUTING_TAG = "[ROUTING DIRECTIVE - MANDATORY]"
@@ -46,6 +62,18 @@ GLIMMER_SYSTEM_PROMPT = (
     "Give directly usable code and clear reasoning. When code is requested, output the complete "
     "final code in a single fenced code block without truncation."
 )
+
+# v3.2: 코딩이 아닌 깊은 추론(수학·논리·과학·통계·계약 분석·시스템 설계·다중 제약 최적화)용 시스템 프롬프트.
+# 기존 GLIMMER_MATH_PROMPT 자리를 넓힌 범용 추론 프롬프트로 대체한다(코딩은 위 GLIMMER_SYSTEM_PROMPT 그대로).
+GLIMMER_REASONING_PROMPT = (
+    "You are a careful solver of mathematics, logic puzzles, science, statistics, contracts and analytical questions, "
+    "system design and troubleshooting, and constrained planning/optimization problems. Reply in the user's language. "
+    "Keep your reasoning focused: list the given conditions and constraints, check each one, and once you reach a result, "
+    "verify it once and stop. For constraint or optimization problems, compare the candidates explicitly before choosing. "
+    "Always finish with a visible answer outside your reasoning: a brief justification, "
+    "then the final result on its own last line. Follow any output format the user requests."
+)
+GLIMMER_MATH_PROMPT = GLIMMER_REASONING_PROMPT
 
 # ---- 백그라운드 작업(제목·태그·후속질문·검색쿼리 등) → 모델 스왑 절대 금지 ----
 TASK_NAMES = frozenset({
@@ -128,6 +156,18 @@ TASK_PROMPT_RE = re.compile(
 INTENT_LOCK_TAG = "[USER-INTENT-LOCK]"
 INTENT_LOCK_STRIP_RE = re.compile(r"\n*\[USER-INTENT-LOCK\][\s\S]*\Z")
 
+# Open WebUI가 첨부 파일 메타데이터를 사용자 메시지 앞에 붙인다. 파일 UUID의 일부
+# (예: ...-7e47-...)가 과학적 표기법으로 오인되지 않도록, 라우팅 판정용 텍스트에서는
+# 이 블록 전체를 제거한다. 실제 QURI 페이로드의 첨부 정보는 건드리지 않는다.
+ATTACHED_FILES_RE = re.compile(
+    r"<attached_files\b[^>]*>.*?</attached_files\s*>|<attached_files\b[^>]*/>",
+    re.IGNORECASE | re.DOTALL,
+)
+VIDEO_ATTACHMENT_RE = re.compile(
+    r"content_type\s*=\s*[\"']video/|\.(?:mp4|mov|m4v|webm|mkv|avi)(?:[\"']|\?|#|$)",
+    re.IGNORECASE,
+)
+
 # Holo2-4B-4bit 워커(127.0.0.1:8766) 선제 /unload 훅 — model_switcher.unload_holo2_best_effort 와 동일 패턴.
 HOLO2_PREEMPT_TIMEOUT = float(os.environ.get("HOLO2_PREEMPT_TIMEOUT", "2.0"))
 HOLO2_PREEMPT_TOKEN_THRESHOLD = int(os.environ.get("HOLO2_PREEMPT_TOKEN_THRESHOLD", "22000"))
@@ -162,6 +202,13 @@ def strip_intent_lock(text: str) -> str:
     return INTENT_LOCK_STRIP_RE.sub("", text).strip()
 
 
+def strip_attached_files(text: str) -> str:
+    """라우팅 판정용으로 Open WebUI <attached_files> 메타데이터 블록만 제거한다."""
+    if not text or "<attached_files" not in text.lower():
+        return text or ""
+    return ATTACHED_FILES_RE.sub("", text).strip()
+
+
 def is_gui_turn(text: str) -> bool:
     return bool(GUI_TURN_RE.search(text or ""))
 
@@ -185,7 +232,7 @@ def human_user_text(messages: Any) -> str:
         m = messages[i]
         if not isinstance(m, dict) or m.get("role") != "user":
             continue
-        t = strip_intent_lock(extract_text(m).strip())
+        t = strip_attached_files(strip_intent_lock(extract_text(m).strip()))
         if not t:
             continue
         if TOOL_IMAGE_USER_RE.match(t) and has_image(m):
@@ -256,7 +303,8 @@ ACTION_TOOL_RE = re.compile(
     r"파일\s*(열어|읽어|만들어|지워|삭제|저장|보여)|"
     r"터미널|셸\s*(명령|코드|실행)|run_shell|launchctl|"
     r"스크린샷|화면\s*(봐|보여|클릭|캡처|읽어)|클릭해|입력해|열어줘|꺼줘|틀어줘|"
-    r"이미지\s*(생성|그려|만들|편집|수정)|사진\s*(그려|만들|편집|수정)|그려줘|영상\s*(만들|생성)|"
+    r"이미지\s*(생성|그려|만들|편집|수정)|사진\s*(그려|만들|편집|수정)|그려줘|"
+    r"영상\s*(만들|생성|편집|수정|연장)|영상(?:이|을|를)?\s*(이어지게|이어서)|이\s*영상\s*(이어지게|이어서|연장)|"
     r"기억해|메모해|일정\s*(잡|추가|등록)|리마인드|알람\s*(맞춰|설정|켜)|"
     r"메일\s*(보내|읽어|확인)|슬랙|노션|드라이브|캘린더|"
     r"원격\s*(데스크톱|접속|제어)|크롬\s*원격|윈도우\s*(원격|화면|MCP|마우스|키보드)|"
@@ -279,7 +327,7 @@ FAST_PASS_PATTERNS = [
 STRONG_SIGNALS = [
     re.compile(r"(?i)\b(stdin|stdout)\b"),
     re.compile(r"(?i)\bclass\s+Solution\b|\bdef\s+[A-Za-z_]\w*\s*\(|#include\s*<|public\s+class\s+\w+"),
-    re.compile(r"(10\^[4-9]|[1-9]e[4-9]|10\s*\*\*\s*[4-9]|998244353|1000000007)"),
+    re.compile(r"(?<![A-Za-z0-9_-])(?:10\^[4-9]|[1-9]e[4-9]|10\s*\*\*\s*[4-9]|998244353|1000000007)(?![A-Za-z0-9_-])"),
     re.compile(r"(?i)(Constraints|Input\s+Format|Output\s+Format|Sample\s+Input|Example\s+1\s*:)"),
     re.compile(r"(Traceback\s+\(most\s+recent\s+call\s+last\)|AssertionError|Segmentation\s+fault)"),
     re.compile(
@@ -357,6 +405,47 @@ def has_image(msg: Any) -> bool:
     return False
 
 
+def has_video(msg: Any) -> bool:
+    """현재 턴에 영상 첨부가 있는지 본다. 본문에 mp4라고 쓴 것만으로는 True가 아니다."""
+    if not isinstance(msg, dict):
+        return False
+    raw_text = extract_text(msg)
+    for block in ATTACHED_FILES_RE.findall(raw_text):
+        if VIDEO_ATTACHMENT_RE.search(block):
+            return True
+
+    def _metadata_has_video(value: Any) -> bool:
+        if isinstance(value, dict):
+            content_type = str(value.get("content_type") or value.get("mime_type") or "")
+            if content_type.lower().startswith("video/"):
+                return True
+            if str(value.get("type") or "").lower() in ("video", "video_url", "input_video"):
+                return True
+            for key in ("name", "filename", "url", "path"):
+                candidate = value.get(key)
+                if isinstance(candidate, str) and VIDEO_ATTACHMENT_RE.search(candidate):
+                    return True
+            return any(_metadata_has_video(v) for v in value.values())
+        if isinstance(value, list):
+            return any(_metadata_has_video(v) for v in value)
+        return False
+
+    if _metadata_has_video(msg.get("files")):
+        return True
+    content = msg.get("content")
+    if isinstance(content, list):
+        return any(
+            isinstance(part, dict)
+            and (
+                str(part.get("type") or "").lower() in ("video", "video_url", "input_video")
+                or bool(part.get("video_url"))
+                or _metadata_has_video(part.get("file"))
+            )
+            for part in content
+        )
+    return False
+
+
 def extract_text(msg: Any) -> str:
     if not isinstance(msg, dict):
         return ""
@@ -375,7 +464,7 @@ def extract_text(msg: Any) -> str:
 
 
 def score_prompt(text: str) -> int:
-    stripped = (text or "").strip()
+    stripped = strip_attached_files((text or "").strip())
     if not stripped:
         return 0
     if len(stripped) < 40 and any(p.search(stripped) for p in FAST_PASS_PATTERNS):
@@ -392,6 +481,213 @@ def score_prompt(text: str) -> int:
     ):
         score += 1
     return score
+
+
+# ---------------------------------------------------------------- v3.2: 깊은 추론 감지
+# 코딩(coding_heuristic)은 기존 그대로 두고, 그 아래 score_deep_reasoning 이 2점 이상이면
+# reason="math_heuristic" 으로 Glimmer 에 넘긴다. 일상·날씨·뉴스·단순 추천·요약/번역/교정·
+# 메일 작성은 DEEP_VETO 로 즉시 0점(ACTION_TOOL_RE 는 그보다 먼저 QURI 로 보낸다).
+DEEP_VETO = [
+    re.compile(r"(요약|번역|교정|첨삭|윤문|다듬어)\s*(해|좀|해\s*줘|해\s*주|해라)|(요약|번역|교정)\s*좀"),
+    re.compile(r"(?i)\b(summari[sz]e|proofread|rewrite|paraphrase)\b|"
+               r"\btranslate\s+(this|the\s+following|into|to\s+(korean|english))\b"),
+    re.compile(r"(날씨|기온|강수|우산|미세먼지|초미세먼지|황사|"
+               r"비\s*(가\s*)?올|눈\s*(이\s*)?올|"
+               r"뉴스|속보|헤드라인|"
+               r"주가|주식|코인|비트코인|환율|시세|배당|펀드|적금|예금|"
+               r"맛집|식당|메뉴\s*(?:추천|뭐|골라)|뭐\s*먹|뭐\s*먹을까|"
+               r"이메일|메일\s*(써|작성|보내))", re.IGNORECASE),
+]
+MATH_ASK_STRONG = re.compile(
+    r"(?i)(구하(시오|여라|라|세요|기)|(?<!연)구해|얼마(인가|일까|야|예요|인지)?|"
+    r"몇\s*(개|가지|번|명|쌍)|"
+    r"계산(하|해)|값(?:은|을|이)?\s*(?:구하|구해|알려|얼마|뭐)|풀어\s*(줘|봐|보|라)|"
+    r"(?:나올|뽑을|뽑힐|고를|이길|질|터질|걸릴)\s*확률|확률(?:을|은|이)?\s*(?:구하|계산)|"
+    r"\b(find|compute|calculate|determine|evaluate|solve|how\s+many|what\s+is)\b)"
+)
+MATH_ASK_WEAK = re.compile(r"(은|는|인가)\s*\?\s*$")
+MATH_OBJECT_HARD = re.compile(
+    r"(?i)(경우의\s*수|기댓값|분산|표준\s*편차|\b정수(?!기)\b|자연수|약수|배수|소인수|"
+    r"(?:나눈|나누었을\s*때|으로\s*나눈)\s*나머지|나머지\s*정리|합동식|수열|급수|"
+    r"다항식|방정식|부등식|미분|적분|극한|행렬|벡터|내접|외접|순열|조합|확률\s*분포|조건부\s*확률|확률변수|"
+    r"최대공약수|최소공배수|삼각함수|도함수|정적분|부정적분|피타고라스|연립\s*방정식|"
+    r"\b(probability\s+distribution|integers?|primes?|divisors?|remainder|sequence|series|polynomial|equation|"
+    r"inequality|integral|derivative|matrix|expected\s+value|permutations?|combinations?|modulo)\b)"
+)
+MATH_OBJECT_SOFT = re.compile(
+    r"(?i)(확률|넓이|부피|삼각형|사각형|원의|평균\s*(?:점수|값|속도|수명|시간)|"
+    r"\b(triangle|circle|area|volume)\b)"
+)
+# v3.2.2: 영문 수학 문장제(MathQA류) 신호. 단어 하나만으로는 점수를 주지 않고,
+# 강한 질문(solve/calculate 등)이나 숫자 2개 이상과 함께일 때만 core에 1점을 더한다.
+MATH_OBJECT_EN = re.compile(
+    r"(?i)\b(math(?:ematics)?\s+problem|probability|probabilities|percent|percentage|ratio|ratios|fraction|fractions|"
+    r"average|averages|speed|distance|integers?|equations?|discount|profit|loss|interest|"
+    r"mixture|sum|difference|product|quotient|perimeter|circumference|radius|diameter|"
+    r"angle|angles|parallel|perpendicular|median|mode|variance|deviation|"
+    r"divisible|logarithm|consecutive|rate|how\s+far|how\s+long|how\s+much|train|trains|balls?|coins?|dice|die)\b"
+)
+MATH_ASK_EN_STRONG = re.compile(
+    r"(?i)\b(solve|calculate|compute|find|determine|evaluate|how\s+many|how\s+much|how\s+far)\b"
+)
+MATH_NOTATION = re.compile(
+    r"(\\(frac|sum|int|sqrt|binom|prod|lim|leq|geq|equiv|pmod)\b|[∑∫√≤≥≠∏∠△≡]|"
+    r"\$[^$\n]{1,200}[=^_<>+][^$\n]{0,200}\$|\b[a-zA-Z]\s*\^\s*\{?\d|\bf\s*\(\s*[a-z0-9]\s*\)|"
+    r"\b\d+\s*!|\b[a-z]\s*[+\-*/]\s*[a-z0-9]+\s*=|\b\d+[a-zA-Z]\s*[+\-*/]\s*\d|\d+\s*[*×÷]\s*\d+|\d+\s*\^\s*\{?\d)"
+)
+PROOF = re.compile(r"(?i)(증명(하시오|하여라|해\s*(줘|보|라)?)|\bprove\s+that\b|\bshow\s+that\b.{0,80}[=<>≤≥])")
+LOGIC_CUES = [
+    re.compile(p) for p in (
+        r"(?i)(참말|진실만|\btruth[- ]?teller|\bknights?\b)",
+        r"(?i)(거짓말|거짓만|\bliars?\b|\bknaves?\b)",
+        r"(?i)(진술|명제|\bstatements?\b)",
+        r"(?i)(모순|필요충분|반드시\s*참|\bmust\s+be\s+true\b)",
+        r"(?i)(하나만\s*(?:참|거짓)|(?:참|거짓)(?:이다|이라고)|정확히\s*(?:하나|한\s*명)|적어도\s*(?:하나|한\s*명))",
+    )
+]
+# 1) 논리 퍼즐·제약 조건(자리 배치·순서·스케줄)
+LOGIC_PUZZLE_STRONG = re.compile(
+    r"(?i)(논리\s*(?:퍼즐|문제|추리)|퍼즐|스도쿠|복면산|제약\s*조건|조건(?:을|이)?\s*(?:모두\s*)?(?:만족|충족)|"
+    r"(?:가능한|모든)\s*(?:경우|순서|배치|배열|조합|스케줄|배정)|(?:자리|좌석|원탁|테이블)\s*(?:배치|배정)|"
+    r"줄\s*세우|순서(?:를|로|대로)\s*(?:정하|나열|배열|매기|정렬|세우)|"
+    r"\b(logic\s+puzzle|seating\s+arrangement|scheduling\s+problem)\b)"
+)
+ORDER_WORDS = [re.compile(p) for p in (
+    r"먼저", r"앞서", r"뒤에", r"옆(?:에|이|은|을|의)\s*(?:앉|서|아니|아님|않)", r"나란히", r"인접",
+    r"떨어져\s*(?:앉|서)", r"첫째|첫\s*번째|맨\s*앞", r"마지막|맨\s*뒤", r"바로\s*(?:앞|뒤|옆)",
+    r"(?:보다|가)\s*(?:나이|키|몸무게|점수|시간|거리)?\s*(?:가|이|은|는)?\s*(?:많|적|크|작|높|낮|빠르|느리|어리|늦|길|짧|무겁|가볍)",
+    r"앞(?:에|에서)|뒤(?:에|에서)", r"맨\s*(?:어리|어린|많|큰)",
+)]
+LOGIC_FRAME = re.compile(r"(?:가능한|모두|어떤|어떻게|누가|경우|순서|배치|배정|정할|나열|세우|겹치지|조건|제약|앉)")
+# 2) 과학·물리·화학·통계 계산/분석
+SCI_OBJECT = re.compile(
+    r"(?i)(물리학?\s*(?:문제|법칙|량|계산)|물리\s*문제|속력|가속도|자유\s*낙하|운동량|마찰력|중력\s*가속도|"
+    r"포물선\s*운동|단진자|진자|파장|진동수|열용량|비열|몰\s*농도|몰농도|산화\s*환원|산화수|반응\s*속도|"
+    r"화학\s*평형|평형\s*상수|원자량|분자량|화학\s*반응식|화학양론|용해도|중화\s*(?:반응|적정|하|시키)|"
+    r"염산|수산화|황산|질산|암모니아|물체|질량|"
+    r"표준\s*편차|표본\s*분산|신뢰\s*구간|유의\s*확률|유의\s*수준|유의\s*차이|유의(?:한지|한가|하게|미)|"
+    r"p-?\s*값|p-?value|귀무\s*가설|대립\s*가설|회귀\s*(?:분석|직선|계수|방정식)|상관\s*계수|"
+    r"정규\s*분포|이항\s*분포|포아송\s*분포|t\s*검정|카이제곱|가설\s*검증|확률\s*분포|화씨|섭씨|"
+    r"단위\s*(?:변환|환산)|실험\s*(?:수치|데이터|값|결과)|측정\s*값|공기\s*저항|"
+    r"\b(p-?value|standard\s+deviation|confidence\s+interval|regression|correlation|hypothesis\s+test|"
+    r"null\s+hypothesis|normal\s+distribution|binomial\s+distribution|statistically\s+significant)\b)"
+)
+SCI_UNIT = re.compile(r"(?i)\d+(?:\.\d+)?\s*(?:km/h|m/s|m/s²|kg·?m/s|N·m|kJ|kcal|kPa|MPa|atm|gal|mL|ml|L|kg|mg|lb|oz|℃|°C|°F|mol|ppm|Hz|rpm)(?![A-Za-z])")
+SCI_FRAME = re.compile(
+    r"(?i)(계산|구하|구해|얼마|몇|비교|검증|분석|해석|평가|타당|차이|결론|판단|기각|채택|"
+    r"어느\s*(?:쪽|것)이|맞는지|틀린지|증명|유도|환산|변환|바꾸|떨어뜨리면|던지면|가열하면|녹이면|섞으면)"
+)
+# 3) 계약서·약관·긴 글 모순/충돌 분석
+DOC_OBJECT = re.compile(
+    r"(?i)(계약서|약관|계약\s*조항|조항|정관|협약서|\bNDA\b|이용\s*약관|개인정보\s*처리\s*방침|"
+    r"임대차\s*계약|근로\s*계약|위약금|손해\s*배상|면책\s*조항|해지\s*조항|독소\s*조항|계약\s*조건|표준\s*약관)"
+)
+DOC_CONFLICT = re.compile(
+    r"(?i)(모순|충돌|상반|상치|어긋|배치되는|서로\s*다르|앞뒤가\s*안\s*맞|정면\s*반대|위배|저촉|"
+    r"\bconflict(?:s|ing)?\b|\bcontradict(?:s|ion|ory)?\b)"
+)
+DOC_REVIEW = re.compile(
+    r"(?i)(리스크|위험|불리|유리한|유리한지|문제점|비교|따져|검토|분석|최적안|어느\s*조항|어떤\s*조항|"
+    r"어느\s*쪽이\s*(?:더\s*)?(?:유리|불리|안전)|법적|불법|위법|소송|우선\s*적용|효력)"
+)
+# 4) 코드 없는 시스템 설계·트러블슈팅 원인 분석
+SYS_TERM = re.compile(
+    r"(?i)(아키텍처|시스템\s*(?:설계|구조|아키텍처|전체\s*구조)|서비스\s*(?:설계|구조|아키텍처)|"
+    r"소프트웨어\s*(?:설계|구조)|인프라|마이크로서비스|로드\s*밸런서|병목|트러블\s*슈팅|트러블슈팅|"
+    r"장애\s*(?:대응|원인|분석|복구|가설)|근본\s*원인|데이터베이스\s*(?:설계|구조|샤딩)|스키마|"
+    r"캐시\s*(?:전략|정책|레이어|구조)|메시지\s*큐|커넥션\s*풀|데드락|동시성\s*(?:제어|문제|이슈)|"
+    r"타임아웃\s*(?:설정|전략|원인)|확장성|가용성|\bSLO\b|\bSLA\b|API\s*설계|"
+    r"네트워크\s*(?:설계|구조|토폴로지)|배포\s*(?:전략|파이프라인|구조)|모니터링\s*(?:체계|설계|구성)|"
+    r"오토\s*스케일링|부하\s*분산|스레드\s*풀|마이그레이션\s*(?:전략|계획)|서버\s*(?:구조|설계|증설|구성|아키텍처)|"
+    r"프로세스\s*(?:구조|관리)|메모리\s*(?:누수|사용량\s*분석)|큐\s*적체|서버|타임아웃|응답\s*지연|레이턴시|"
+    r"\b(architecture|bottleneck|root\s+cause|troubleshoot(?:ing)?|scalability|high\s+availability)\b)"
+)
+SYS_FRAME = re.compile(
+    r"(?i)(원인|가설|검증\s*(?:순서|계획|방법)|진단|병목|문제점|개선\s*(?:안|방안|방향|순서)|대안|"
+    r"설계\s*(?:해|하고|하면|안|해\s*줘|관점|순서)|어떻게\s*(?:설계|줄이|개선|나눌|분리|고쳐|잡)|"
+    r"왜\s*(?:이런|이렇게|발생|생겼|그런|느려|죽)|우선순위|비교|분석|검토|어느\s*(?:쪽|설계)|"
+    r"어떤\s*구조|단계별|먼저\s*(?:확인|점검)|의심\s*되는|확인해\s*(?:야|볼)|"
+    r"\b(how\s+would\s+you|design|root\s+cause|compare|analy[sz]e|propose|evaluate)\b)"
+)
+# 5) 복잡한 다중 제약 계획/최적화
+PLAN_OPT = re.compile(
+    r"(?i)(최적화|최소화|최대화|최적의?\s*(?:조합|안|계획|동선|경로|배분|배치|선택|업체|방법)|"
+    r"가장\s*(?:효율적|빠른|저렴한|싸게|좋은)\s*(?:조합|방법|계획|경로|동선|선택|순서)|"
+    r"비용\s*(?:최소|절감).{0,10}(?:방법|계획|조합)|시간\s*최소|"
+    r"\b(optimi[sz]e|optimization|minimi[sz]e|maximi[sz]e|optimal\s+(?:plan|schedule|route|combination))\b)"
+)
+PLAN_OBJECT = re.compile(
+    r"(?i)(일정|동선|경로|근무표|스케줄|배분|배정|할당|여행\s*(?:코스|일정|경로)|투어|"
+    r"예산\s*(?:안|내|계획|배분)|자원\s*배분|인력\s*배치|좌석\s*배정|시간표|"
+    r"\b(schedule|route|itinerary|allocation|assignment)\b)"
+)
+PLAN_CONSTRAINT = re.compile(
+    r"(?i)(예산|제약|조건|이내|이하|이상|최소|최대|금지|반드시|동시에|겹치지|한\s*번만|하루에|"
+    r"총\s*\d|\d+\s*(?:만원|원|시간|분|명|개|일)\s*(?:이내|이하|이상|안에|내로)|"
+    r"고려(?:해서|해)|맞춰야|지켜야|제한|"
+    r"\b(deadline|budget|constraints?|within|at\s+most|at\s+least|no\s+more\s+than|must)\b)"
+)
+
+
+def score_deep_reasoning(text: str) -> int:
+    """v3.2: 수학·논리·과학·통계·계약 분석·시스템 설계·다중 제약 최적화 점수(>=2 → Glimmer).
+    일상·날씨·뉴스·단순 추천·요약/번역/교정·메일 작성은 DEEP_VETO 로 0.
+    """
+    s = strip_attached_files((text or "").strip())
+    if not s:
+        return 0
+    if any(p.search(s) for p in DEEP_VETO):
+        return 0
+    score = 0
+    # --- 수학·기초 논리 (패치 B-1 확장) ---
+    if PROOF.search(s):
+        score += 2
+    if sum(1 for p in LOGIC_CUES if p.search(s)) >= 2:
+        score += 2
+    notation = bool(MATH_NOTATION.search(s))
+    hard = bool(MATH_OBJECT_HARD.search(s))
+    soft = bool(MATH_OBJECT_SOFT.search(s))
+    strong_ask = bool(MATH_ASK_STRONG.search(s))
+    weak_ask = bool(MATH_ASK_WEAK.search(s))
+    core = int(notation) + int(hard) + int(strong_ask)
+    # 영문 수학 단어는 강한 질문이나 숫자 2개 이상이 있을 때만 추가 신호로 인정(오탐 방지).
+    if MATH_OBJECT_EN.search(s) and (
+        MATH_ASK_EN_STRONG.search(s) or len(re.findall(r"\d+(?:\.\d+)?", s)) >= 2
+    ):
+        core += 1
+    if soft and core >= 1:
+        core += 1
+    if weak_ask and core >= 1:
+        core += 1
+    score += core
+    # --- 1) 논리 퍼즐·제약 조건 ---
+    if LOGIC_PUZZLE_STRONG.search(s):
+        score += 2
+    else:
+        order_hits = sum(1 for p in ORDER_WORDS if p.search(s))
+        if order_hits >= 2 and LOGIC_FRAME.search(s):
+            score += 2
+    # --- 2) 과학·물리·화학·통계 계산/분석 ---
+    if SCI_OBJECT.search(s) and SCI_FRAME.search(s):
+        score += 2
+    elif SCI_UNIT.search(s) and re.search(r"(?:변환|환산|바꾸|바꿔|비교|어느\s*쪽|차이)", s):
+        score += 2
+    # --- 3) 계약서·약관 모순/충돌 분석 ---
+    if DOC_OBJECT.search(s) and (DOC_CONFLICT.search(s) or DOC_REVIEW.search(s)):
+        score += 2
+    # --- 4) 코드 없는 시스템 설계·트러블슈팅 원인 분석 ---
+    if SYS_TERM.search(s) and SYS_FRAME.search(s):
+        score += 2
+    # --- 5) 복잡한 다중 제약 계획/최적화 ---
+    if PLAN_OPT.search(s) and (PLAN_OBJECT.search(s) or PLAN_CONSTRAINT.search(s)):
+        score += 2
+    elif PLAN_OBJECT.search(s) and len(set(PLAN_CONSTRAINT.findall(s))) >= 2:
+        score += 2
+    return score
+
+
+# 이전 이름 호환(패치 원안): 수학·추론 감지 점수
+score_math = score_deep_reasoning
 
 
 def is_task_prompt(task_name: Optional[str], text: str) -> bool:
@@ -486,6 +782,7 @@ def select_target_safe(
     task_name: Optional[str] = None,
     threshold: int = 2,
     hidden_call_ids: Optional[set] = None,
+    math_routing: bool = False,
 ) -> dict:
     """결정론적 라우팅 (0.1ms). 반환: {'target','reason','score'}"""
     loaded = list(loaded_models or [])
@@ -508,7 +805,7 @@ def select_target_safe(
         return {"target": QURI_ID, "reason": "tool_continuation", "score": 0}
     last = messages[uidx]
     # v3.1: 필터가 tail 에 붙인 [USER-INTENT-LOCK](직전 user 원문 인용 포함)은 점수화 전에 제거
-    text = strip_intent_lock(extract_text(last).strip())
+    text = strip_attached_files(strip_intent_lock(extract_text(last).strip()))
     low = text.lower()
     if low.startswith("/glimmer"):
         return {"target": GLIMMER_ID, "reason": "override", "score": 0}
@@ -517,6 +814,9 @@ def select_target_safe(
     if has_image(last):
         # 글리머는 text-only(비전 없음) — 현재 턴 이미지는 무조건 QURI
         return {"target": QURI_ID, "reason": "vision_current_turn", "score": 0}
+    if has_video(last):
+        # 영상 첨부는 QURI의 영상 도구/프레임 확인 경로가 필요하므로 무조건 QURI
+        return {"target": QURI_ID, "reason": "video_current_turn", "score": 0}
     if (task_name and str(task_name) == COMPACTION_TASK_NAME) or is_compaction_summary_prompt(text):
         # v3.1: Open WebUI context_compaction 요약 호출은 항상 QURI.
         # 기본 요약 프롬프트의 '... constraints.' 가 STRONG_SIGNALS('Constraints')에 걸려
@@ -528,6 +828,9 @@ def select_target_safe(
     score = score_prompt(text)
     if score >= int(threshold):
         return {"target": GLIMMER_ID, "reason": "coding_heuristic", "score": score}
+    mscore = score_deep_reasoning(text) if math_routing else 0
+    if mscore >= 2:
+        return {"target": GLIMMER_ID, "reason": "math_heuristic", "score": mscore}
     return {"target": QURI_ID, "reason": "default", "score": score}
 
 
@@ -611,15 +914,53 @@ def sanitize_messages_for_task(messages: Any, *, glimmer: bool = False,
 
 
 # ---------------------------------------------------------------- oMLX 요청 페이로드
-def build_glimmer_payload(messages: Any, *, stream: bool = True, hidden_call_ids: Optional[set] = None) -> dict:
-    return {
+def build_glimmer_payload(messages: Any, body=None, *, stream: bool = True,
+                          hidden_call_ids: Optional[set] = None, reason: str = "") -> dict:
+    """Glimmer 요청 본문. temperature 는 항상 GLIMMER_TEMPERATURE(1.0) — Qwen4 경로 온도는 건드리지 않는다.
+    thinking_budget = min(4096, max_tokens - 답변 몫)으로 추론이 길어져도 최종 답변이 나오게 한다.
+    """
+    body = body or {}
+    requested = body.get("max_tokens") or body.get("max_completion_tokens")
+    if requested:
+        try:
+            max_tokens = max(1, min(int(requested), GLIMMER_MAX_TOKENS_CAP))
+        except (TypeError, ValueError):
+            max_tokens = GLIMMER_DEFAULT_MAX_TOKENS
+    else:
+        max_tokens = GLIMMER_DEFAULT_MAX_TOKENS
+
+    # 작은 요청(제목 생성 등 task)에서도 답변 몫이 남도록
+    reserve = min(GLIMMER_ANSWER_RESERVE, max(1, max_tokens // 2))
+    budget = max(0, min(GLIMMER_THINKING_BUDGET, max_tokens - reserve))
+
+    msgs = sanitize_messages_for_glimmer(messages, hidden_call_ids=hidden_call_ids)
+    if reason == "math_heuristic":
+        msgs = _swap_system_prompt(msgs, GLIMMER_SYSTEM_PROMPT, GLIMMER_MATH_PROMPT)
+
+    payload = {
         "model": GLIMMER_ID,
-        "messages": sanitize_messages_for_glimmer(messages, hidden_call_ids=hidden_call_ids),
+        "messages": msgs,
         "temperature": GLIMMER_TEMPERATURE,
-        "max_tokens": GLIMMER_MAX_TOKENS,
+        "max_tokens": max_tokens,
+        "thinking_budget": budget,
         "reasoning_effort": GLIMMER_REASONING_EFFORT,
         "stream": bool(stream),
     }
+    for key in ("top_p", "seed", "stop"):
+        if body.get(key) is not None:
+            payload[key] = body[key]
+    if stream:
+        payload["stream_options"] = {"include_usage": True}
+    return payload
+
+
+def _swap_system_prompt(msgs, old: str, new: str) -> list:
+    out = []
+    for m in msgs:
+        if m.get("role") == "system" and isinstance(m.get("content"), str):
+            m = dict(m, content=m["content"].replace(old, new))
+        out.append(m)
+    return out
 
 
 def _strip_quri_override(messages: list) -> list:
@@ -635,6 +976,65 @@ def _strip_quri_override(messages: list) -> list:
     return msgs
 
 
+def _quri_client_thinking_off(body: dict) -> bool:
+    """호출자가 thinking을 끄라고 했는지. 여러 표기를 모두 OFF로 본다."""
+    if body.get("enable_thinking") is False:
+        return True
+    ctk = body.get("chat_template_kwargs")
+    if isinstance(ctk, dict) and ctk.get("enable_thinking") is False:
+        return True
+    tb = body.get("thinking_budget")
+    if isinstance(tb, (int, float)) and not isinstance(tb, bool) and tb == 0:
+        return True
+    effort = body.get("reasoning_effort")
+    if isinstance(effort, str) and effort.strip().lower() in ("off", "none", "disabled", "false"):
+        return True
+    return False
+
+
+
+def _apply_quri_thinking_plan(payload: dict, body: dict) -> dict:
+    """QURI 경로 thinking 배분: max_tokens는 존중하고 그 안에서 답변 몫을 먼저 예약한다.
+
+    reserve = min(max(max_tokens // 4, 128), 1024)
+    budget  = min(4096, max_tokens - reserve)
+    budget < 384 이면 thinking OFF (enable_thinking=false + thinking_budget=0 동시 전송).
+    128이면 OFF, 512이면 생각 384. 호출자가 thinking OFF를 지시했으면 그대로 OFF.
+    호출자가 더 작은 thinking_budget을 명시했으면 그 값을 넘지 않는다.
+    """
+    body = body or {}
+    try:
+        max_tokens = int(payload.get("max_tokens"))
+    except (TypeError, ValueError):
+        return payload
+    if max_tokens <= 0:
+        return payload
+
+    def _off() -> dict:
+        payload["enable_thinking"] = False
+        payload["thinking_budget"] = 0
+        ctk = payload.get("chat_template_kwargs")
+        ctk = dict(ctk) if isinstance(ctk, dict) else {}
+        ctk["enable_thinking"] = False
+        payload["chat_template_kwargs"] = ctk
+        # reasoning_effort만으로는 thinking이 다시 켜지는 경우가 있어 충돌 표기는 제거한다.
+        payload.pop("reasoning_effort", None)
+        return payload
+
+    if _quri_client_thinking_off(body):
+        return _off()
+
+    reserve = min(max(max_tokens // 4, 128), 1024)
+    budget = min(QURI_THINKING_BUDGET_CAP, max_tokens - reserve)
+    explicit = body.get("thinking_budget")
+    has_explicit = isinstance(explicit, (int, float)) and not isinstance(explicit, bool) and explicit > 0
+    if has_explicit:
+        budget = min(budget, int(explicit))
+    if budget < QURI_THINKING_MIN_BUDGET and not has_explicit:
+        return _off()
+    payload["thinking_budget"] = budget
+    return payload
+
 def build_quri_payload(body: dict, *, stream: bool = True) -> dict:
     """QURI 경로: 시스템 프롬프트·도구 14개·파라미터를 그대로 oMLX로 패스스루."""
     messages = _strip_quri_override(body.get("messages") or [])
@@ -649,10 +1049,14 @@ def build_quri_payload(body: dict, *, stream: bool = True) -> dict:
             payload.pop("tool_choice", None)
     if not stream:
         payload.pop("stream_options", None)
+    if payload.get("max_tokens") is None and body.get("max_completion_tokens") is not None:
+        # 호출자 상한을 존중한다(늘리지 않음). oMLX에는 max_tokens로 전달.
+        payload["max_tokens"] = body.get("max_completion_tokens")
     if payload.get("max_tokens") is None:
         payload["max_tokens"] = QURI_FALLBACK_MAX_TOKENS
     if payload.get("temperature") is None:
         payload["temperature"] = QURI_FALLBACK_TEMPERATURE
+    _apply_quri_thinking_plan(payload, body)
     return payload
 
 
@@ -666,6 +1070,10 @@ def build_task_payload(messages: Any, target: str, body: dict, *, stream: bool =
             QURI_FALLBACK_TEMPERATURE if target == QURI_ID else GLIMMER_TEMPERATURE),
         "max_tokens": body.get("max_tokens") if body.get("max_tokens") is not None else 1000,
     }
+    if target == QURI_ID:
+        # 제목·태그 등 백그라운드 작업도 같은 thinking 배분을 적용한다.
+        # Glimmer task 경로는 기존 동작 그대로 둔다.
+        _apply_quri_thinking_plan(payload, body)
     return payload
 
 
@@ -705,12 +1113,22 @@ async def omlx_complete(payload: dict, *, read_timeout: float = 600.0) -> dict:
 
 
 def content_from_completion(data: dict) -> str:
+    """QURI(_quri_once)·_run_task 용: 기존 동작 유지 — content 가 비면 reasoning_content 로 대체."""
     try:
         msg = (data["choices"][0].get("message") or {})
         content = (msg.get("content") or "").strip()
         if content:
             return content
         return (msg.get("reasoning_content") or "").strip()
+    except Exception:
+        return ""
+
+
+def answer_from_completion(data: dict) -> str:
+    """Glimmer(_glimmer_once) 전용: 추론(reasoning_content)은 최종 답으로 치지 않는다."""
+    try:
+        msg = data["choices"][0].get("message") or {}
+        return (msg.get("content") or "").strip()
     except Exception:
         return ""
 
@@ -726,12 +1144,33 @@ def _chunk(model_label: str, delta: Optional[dict] = None, *, finish_reason: Opt
     }
 
 
+# ---------------------------------------------------------------- v3.2: SSE 래퍼
+# Open WebUI 0.14.0 functions.py 는 pipe 가 StreamingResponse 를 돌려주면 body_iterator 를 그대로 흘려보낸다.
+# (async generator 를 돌려주면 뒤에 finish_reason=stop 청크와 [DONE]을 덧붙여 length 같은 실제 종료 사유를 덮는다.)
+async def _as_sse(gen, model_label):
+    try:
+        async for item in gen:
+            if isinstance(item, str):
+                if not item:
+                    continue
+                item = _chunk(model_label, {"content": item})
+            yield "data: %s\n\n" % json.dumps(item, ensure_ascii=False)
+        yield "data: [DONE]\n\n"
+    finally:
+        await gen.aclose()
+
+
+def _sse_response(gen, model_label):
+    return StreamingResponse(_as_sse(gen, model_label), media_type="text/event-stream")
+
+
 class Pipe:
     class Valves(BaseModel):
         enabled: bool = Field(default=True, description="v3 라우터 활성화")
         dry_run: bool = Field(default=False, description="True면 스왑·추론 없이 라우팅 결정만 반환")
         sticky_ttl_sec: int = Field(default=180, ge=30, le=1800, description="Glimmer sticky 유휴 TTL(초)")
         score_threshold: int = Field(default=2, ge=1, le=20, description="코딩 휴리스틱 점수 임계치")
+        math_routing: bool = Field(default=True, description="수학·논리·과학·통계·계약 분석·시스템 설계·다중 제약 최적화를 Glimmer로")
         debug_status: bool = Field(default=False, description="상태 메시지 상세 출력")
 
     def __init__(self):
@@ -784,6 +1223,7 @@ class Pipe:
             task_name=task_name,
             threshold=int(getattr(self.valves, "score_threshold", 2) or 2),
             hidden_call_ids=hidden_call_ids,
+            math_routing=bool(getattr(self.valves, "math_routing", True)),
         )
         target = decision["target"]
         reason = decision["reason"]
@@ -809,7 +1249,7 @@ class Pipe:
         if not getattr(self.valves, "enabled", True):
             ms.log("[router] disabled->QURI passthrough")
             if stream:
-                return self._quri_stream(body, model_label, __event_emitter__, "disabled")
+                return _sse_response(self._quri_stream(body, model_label, __event_emitter__, "disabled"), model_label)
             return await self._quri_once(body, model_label, __event_emitter__, "disabled")
 
         if is_task:
@@ -835,67 +1275,123 @@ class Pipe:
         if target == GLIMMER_ID:
             ms.log("[router] target=GLIMMER reason=%s score=%s stream=%s hidden=%d" % (reason, score, stream, len(hidden_call_ids)))
             if stream:
-                return self._glimmer_stream(body, messages, model_label, __event_emitter__, reason, hidden_call_ids)
-            return await self._glimmer_once(body, messages, model_label, __event_emitter__, reason, hidden_call_ids)
+                return _sse_response(self._glimmer_stream(
+                    body, messages, model_label, __event_emitter__, reason, hidden_call_ids), model_label)
+            return await self._glimmer_once(
+                body, messages, model_label, __event_emitter__, reason, hidden_call_ids)
 
         ms.log("[router] target=QURI reason=%s score=%s stream=%s hidden=%d" % (reason, score, stream, len(hidden_call_ids)))
         if stream:
-            return self._quri_stream(body, model_label, __event_emitter__, reason)
+            return _sse_response(self._quri_stream(body, model_label, __event_emitter__, reason), model_label)
         return await self._quri_once(body, model_label, __event_emitter__, reason)
 
     # ---- Glimmer 직접 최종 응답 (sticky TTL 180초)
     async def _glimmer_stream(self, body, messages, model_label, emitter, reason, hidden_call_ids=None) -> AsyncGenerator[dict, None]:
         t0 = time.time()
         handle = None
-        emitted = False
+        content_sent = False                     # reasoning은 '답을 보냄'으로 치지 않음
+        finish = None
+        usage = None
+        fallback = None
         cid = "chatcmpl-" + uuid.uuid4().hex[:24]
         created = int(time.time())
+
+        def chunk(delta=None, finish_reason=None):
+            return _chunk(model_label, delta, finish_reason=finish_reason,
+                          chunk_id=cid, created=created)
+
         try:
             handle = await ms.acquire_and_ensure(
-                GLIMMER_ID, emitter=emitter, ttl_sec=int(self.valves.sticky_ttl_sec), source="router:glimmer")
-            payload = build_glimmer_payload(messages, stream=True, hidden_call_ids=hidden_call_ids)
-            async for obj in omlx_stream(payload, read_timeout=600.0):
-                ch = (obj.get("choices") or [{}])[0] if isinstance(obj, dict) else {}
-                delta = ch.get("delta") or {}
-                out_delta = {}
-                if delta.get("reasoning_content"):
-                    out_delta["reasoning_content"] = delta["reasoning_content"]
-                if delta.get("content"):
-                    out_delta["content"] = delta["content"]
-                if out_delta:
-                    emitted = True
-                    yield _chunk(model_label, out_delta, chunk_id=cid, created=created)
+                GLIMMER_ID, emitter=emitter, ttl_sec=int(self.valves.sticky_ttl_sec),
+                source="router:glimmer")
+            payload = build_glimmer_payload(
+                messages, body, stream=True, hidden_call_ids=hidden_call_ids, reason=reason)
+
+            # aclosing: 중간에 break해도 HTTP 연결이 닫혀 oMLX 생성이 중단됨
+            async with aclosing(omlx_stream(payload, read_timeout=600.0)) as upstream:
+                async for obj in upstream:
+                    usage = obj.get("usage") or usage
+                    ch = (obj.get("choices") or [{}])[0]
+                    finish = ch.get("finish_reason") or finish
+                    delta = ch.get("delta") or {}
+                    out = {k: delta[k] for k in ("reasoning_content", "content") if delta.get(k)}
+                    if (out.get("content") or "").strip():
+                        content_sent = True
+                    if out:
+                        yield chunk(out)
+                    if (not content_sent and not finish
+                            and time.time() - t0 > GLIMMER_NO_CONTENT_DEADLINE):
+                        fallback = "glimmer_reasoning_deadline"
+                        break
+
             ms.touch_sticky_state(GLIMMER_ID)
-            ms.log("[router] glimmer done swap=%s reason=%s total=%.1fs" % (
-                bool(handle.get("swapped")), reason, time.time() - t0))
-            await self._emit(emitter, "Glimmer 응답 완료 (sticky %d초)" % int(self.valves.sticky_ttl_sec), done=True)
+            if not content_sent and not fallback and time.time() - t0 <= GLIMMER_FALLBACK_LATEST:
+                fallback = "glimmer_empty_content"
+
+            ms.log("[router] glimmer end swap=%s reason=%s temp=%s max_tokens=%s budget=%s "
+                   "finish=%s content=%s fallback=%s tokens=%s total=%.1fs" % (
+                       bool(handle.get("swapped")), reason, payload.get("temperature"),
+                       payload.get("max_tokens"), payload.get("thinking_budget"),
+                       finish, content_sent, fallback,
+                       (usage or {}).get("completion_tokens"), time.time() - t0))
+
+            if not fallback:
+                if not content_sent:
+                    yield chunk({"content": EMPTY_NOTICE})
+                yield chunk({}, finish or "stop")          # length를 그대로 전달
+                if usage and (body.get("stream_options") or {}).get("include_usage"):
+                    yield dict(chunk(), choices=[], usage=usage)
+                await self._emit(emitter, "Glimmer 응답 완료 (sticky %d초)"
+                                 % int(self.valves.sticky_ttl_sec), done=True)
         except Exception as e:
             ms.log("[router] glimmer error: %r" % (e,))
-            if handle is not None:
+            if content_sent:
+                yield chunk({"content": "\n\n[오류: %s]" % e}, "stop")
+                return
+            fallback = "glimmer_error"
+        finally:
+            if handle is not None:                          # 폴백 전에 반드시 해제
                 ms.release_switch(handle)
                 handle = None
-            if not emitted:
-                ms.log("[router] fallback -> QURI (reason=glimmer_error)")
-                await self._emit(emitter, "Glimmer 오류 — Quri로 폴백합니다.")
-                async for ch in self._quri_stream_core(body, model_label, emitter, "glimmer_fallback"):
-                    yield ch
-            else:
-                yield _chunk(model_label, {"content": "\n\n[오류: %s]" % e}, finish_reason="stop",
-                             chunk_id=cid, created=created)
-        finally:
-            if handle is not None:
-                ms.release_switch(handle)
 
-    async def _glimmer_once(self, body, messages, model_label, emitter, reason, hidden_call_ids=None) -> str:
+        if fallback:
+            ms.log("[router] fallback -> QURI (reason=%s)" % fallback)
+            await self._emit(emitter, "Glimmer가 답을 내지 못해 Quri로 전환합니다.")
+            qbody = body
+            if fallback != "glimmer_error":                 # 남은 시간이 적으므로 짧게
+                qbody = dict(
+                    body,
+                    max_tokens=min(int(body.get("max_tokens") or FALLBACK_MAX_TOKENS),
+                                   FALLBACK_MAX_TOKENS),
+                    thinking_budget=FALLBACK_THINKING_BUDGET)
+            async for item in self._quri_stream_core(qbody, model_label, emitter, fallback):
+                yield item
+
+    async def _glimmer_once(self, body, messages, model_label, emitter, reason, hidden_call_ids=None) -> dict:
         handle = None
         try:
             handle = await ms.acquire_and_ensure(
-                GLIMMER_ID, emitter=emitter, ttl_sec=int(self.valves.sticky_ttl_sec), source="router:glimmer")
-            payload = build_glimmer_payload(messages, stream=False, hidden_call_ids=hidden_call_ids)
+                GLIMMER_ID, emitter=emitter, ttl_sec=int(self.valves.sticky_ttl_sec),
+                source="router:glimmer")
+            payload = build_glimmer_payload(
+                messages, body, stream=False, hidden_call_ids=hidden_call_ids, reason=reason)
             data = await omlx_complete(payload, read_timeout=600.0)
             ms.touch_sticky_state(GLIMMER_ID)
-            ms.log("[router] glimmer once swap=%s reason=%s" % (bool(handle.get("swapped")), reason))
-            return content_from_completion(data)
+            content = answer_from_completion(data)
+            finish = ((data.get("choices") or [{}])[0]).get("finish_reason") or "stop"
+            ms.log("[router] glimmer once swap=%s reason=%s temp=%s max_tokens=%s budget=%s finish=%s content=%s" % (
+                bool(handle.get("swapped")), reason, payload.get("temperature"),
+                payload.get("max_tokens"), payload.get("thinking_budget"), finish, bool(content)))
+            return {                                        # str로 반환하면 stop으로 덮임
+                "id": "chatcmpl-" + uuid.uuid4().hex[:24],
+                "object": "chat.completion",
+                "created": int(time.time()),
+                "model": model_label,
+                "choices": [{"index": 0, "finish_reason": finish,
+                             "message": {"role": "assistant",
+                                         "content": content or EMPTY_NOTICE}}],
+                "usage": data.get("usage") or {},
+            }
         except Exception as e:
             ms.log("[router] glimmer once error: %r" % (e,))
             if handle is not None:

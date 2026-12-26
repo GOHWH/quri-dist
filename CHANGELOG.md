@@ -239,6 +239,21 @@
 - 검증: `secret_and_privacy_scan.sh` **0 hits**(파일 63개) · `SHA256SUMS.txt` **54/54** · `verify.sh --pack-only` **PASS=109 WARN=0 FAIL=0** · `install.sh --dry-run`(temp HOME) 렌더 확인.
 - 파일 수 61개, 압축(`quri-dist-20261225.tar.gz`) 3,072,820 B, SHA-256 `fab85259ad35309d9f99ebc55b21a6ac023de9980ffcae201a25733d7e11f7d3` (tar 소유자 `root/wheel` · Release `v2026.12.25` 첨부 교체).
 
+### 배포팩 7판 개편 — 스마트 라우터 v3.2.3 · LCB 50 49/50 · 프록시·벤치 저장·영상 이어붙이기 (2026-12-26)
+- **`smart_router_v3` Pipe `v3.2.3` 반영** (`templates/smart_router_v3_pipe.py` · `owui_seed.json` 메타 동기화 · 헤더 `title: {{AI_NAME}}` · 고정 설명 줄 유지)
+  - **깊은 추론 라우팅**: 수학 + 5영역(논리 퍼즐 · 과학/통계 · 계약 충돌 분석 · 시스템 설계/트러블슈팅 · 다중 제약 최적화, `score_deep_reasoning`, `math_routing` 기본 True) + 영문 수학 문장제 신호(probability·percent·ratio·fraction·average·speed·distance·integer·equation 등 — 강한 질문/숫자 2개 이상 결합 시에만 +1).
+  - **Glimmer 응답**: `temperature 1.0` · `max_tokens 6,144` · `thinking_budget 4,096` · SSE 래퍼로 `finish_reason`(length 포함) 그대로 전달 · `content` 가 없으면 300초 중단/폴백 또는 `EMPTY_NOTICE` 안내.
+  - **QURI thinking 동적 배분**: v3.2.3 은 v3.2.1 규칙으로 롤백 — `reserve=min(max(max_tokens//4,128),1024)`, `budget=min(4096,max_tokens-reserve)`, `budget<384` 면 OFF(답 먼저 지시 제거 · `max_tokens` 무변경). 영문 수학 신호는 유지.
+  - **오라우팅 방지**: 점수화 전 Open WebUI `<attached_files>` 메타데이터 제거 · 영상 첨부/영상 이어붙이기 작업은 QURI 로 라우팅.
+- **LCB 50 실측 신기록 (`v3.2.0` 기준)** — **`49/50 (98.0%) · 37분 58초`** (기존 v3 `48/50 · 38분 44초` 대비 `+1문제 · −46.2초`). `abc337_e` 신규 통과 · 잘림·폴백·오류 0 · 전 64콜 `temp 1.0` · `max_tokens 6,144` · `thinking_budget 4,096`.
+- **`glimmer_router_filter` v1.0.1 (레거시) · 기본 비활성** — 단일 라우팅은 `smart_router_v3` 하나가 담당(`is_active=0` · `valves.enabled=false` · `enabled` 기본 False). 재활성화하면 첨부 파일 메타데이터를 무시하고 영상 작업을 fast-pass.
+- **OpenAI 호환 라우터 프록시 신규** — `templates/quri_v3_proxy.py`(→ `~/owui_shared/quri_v3_proxy.py`) · `templates/com.quri.quri-v3-proxy.plist.template`(→ `~/.quri/servers/com.quri.quri-v3-proxy.plist`). `127.0.0.1:8010`, `/v1/models` 는 `quri-v3` 1개, `/v1/chat/completions` 는 `smart_router_v3` 라우팅 재사용(일상·비전·도구=QURI · 코딩·깊은 추론=Glimmer · sticky 180초 · 직렬화 락 · 시스템 프롬프트 주입 기본 꺼짐 · API 키 불필요).
+- **oMLX 벤치 결과 저장 신규** — `templates/save_bench_results.py` · `templates/벤치결과저장.command`(→ `~/qwen-workspace/`). oMLX Performance/Intelligence 누적 결과를 읽기 전용 API 로 가져와 `~/qwen-workspace/bench-results/` 에 날짜·시각 JSON + 요약 MD 저장(덮어쓰기 없음 · 자격증명 마스킹 · 진행 중 경고 · 결과 없으면 안내).
+- **`generate_video`(`templates/video_gen.py`) 업로드 영상 이어붙이기 + 프롬프트 강화** — `__files__`/`__metadata__` 첨부 자동 해석 · 첨부 영상은 ffmpeg 마지막 프레임 추출(`~/images/continue-inputs/`) → 연속 영상 생성 → 원본+연속분을 정규화 concat 해 `*-continued.mp4` 하나로 반환(연속분 단독 파일도 보존 · 가로 원본은 `768×512` 생성). `10Eros`(portrait_nsfw) · `anime` 전용 프롬프트 구체화 규칙 추가(`general` 미적용 · `anime` enum · 9초 단발 217f). `owui_seed.json` 의 `generate_video` specs 동기화.
+- **`run_ltx_10eros.sh` 해부학·성별 혼선 방지 네거티브 12개 추가** — `futanari · hermaphrodite · intersex · penis on woman · female with penis · mixed genitalia · fused bodies · bad anatomy · deformed genitalia · extra limbs · extra hands · extra legs`.
+- **`install.sh` · `verify.sh` 연결** — 렌더 대상 4개 추가(프록시 · plist · 벤치 저장 스크립트 · `.command` 755) · `verify.sh` 필수 파일 · `-- 1c` 시드/라우터 정합성 검증(라우터 버전 3.2.3 · 표시명 `{{AI_NAME}}` · `glimmer_router` 비활성 · `video_gen` anime · 10Eros 네거티브 · 프록시) · DB 함수 검증(활성 2/3: `smart_router_v3` · `cua_image_window`, `glimmer_router` 레거시 비활성).
+- 검증: `secret_and_privacy_scan.sh` **0 hits** · `SHA256SUMS.txt` 일치 · `verify.sh --pack-only` **ALL PASS** · `bash -n` OK · `install.sh --dry-run`(temp HOME) OK.
+
 ---
 
 ## 버전 요약
@@ -246,8 +261,9 @@
 | 구성 요소 | 변천 |
 |---|---|
 | `cua_image_window` Filter | v1.0.0 → v1.1.0 → v1.2.0 → v1.3.0 → v1.4.0 → v1.4.1 → v1.5.0 → v1.5.1 → v1.5.2 → v1.5.3 → v1.5.4 → v1.5.5 → v1.5.6 → v1.6.0 → v1.6.1 → **v1.6.2** |
-| `smart_router_v3` Pipe | v3.1.1 → v3.1.2 → **v3.1.3** |
+| `smart_router_v3` Pipe | v3.1.1 → v3.1.2 → v3.1.3 → v3.2.0 → v3.2.1 → v3.2.2 → **v3.2.3** |
+| `glimmer_router_filter` (레거시) | v1.0.0 → **v1.0.1** (기본 비활성 · 단일 라우팅은 `smart_router_v3`) |
 | `koharu_translate` 도구 | v1.0.0 → v1.0.1 → v1.0.2 → **v1.0.3** |
 | `personal_search` 도구 | v1.0.0 → **v1.1.0** |
 | 메모리 가드 | 3계층(pinned_rules Tier1 + 스냅샷 Tier2 + 해시 가드) |
-| 배포팩(`quri-dist`) | 초판 → `설치시작.command` → 14/14 완전체 → v1.5.3 → v3.1.2/3.1.3 → 6판 → 7판(2026-12-25) → **7판 개편(2단계 설정: 기본 코어 10 + 선택 확장 6)** → 모델 다운로드 보조 메뉴·install.sh 연동 → qwen-omni-q8 자동 조립·공개 HF LoRA 3종 자동 다운로드 → oMLX 순수 튜닝 템플릿 안전 병합 → 2배 업스케일 적용 범위 문서화 → 모델 표시명 `{{AI_NAME}}`(v3 접미사 제거) |
+| 배포팩(`quri-dist`) | 초판 → `설치시작.command` → 14/14 완전체 → v1.5.3 → v3.1.2/3.1.3 → 6판 → 7판(2026-12-25) → **7판 개편(2단계 설정: 기본 코어 10 + 선택 확장 6)** → 모델 다운로드 보조 메뉴·install.sh 연동 → qwen-omni-q8 자동 조립·공개 HF LoRA 3종 자동 다운로드 → oMLX 순수 튜닝 템플릿 안전 병합 → 2배 업스케일 적용 범위 문서화 → 모델 표시명 `{{AI_NAME}}`(v3 접미사 제거) → 라우터 v3.2.3 · 프록시 · 벤치 저장 · 영상 이어붙이기 |
