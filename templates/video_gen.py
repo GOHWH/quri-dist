@@ -9,6 +9,25 @@ _UUID_PREFIX_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-
 
 _ANIME_PROMPT_RE = re.compile(r"animsty|anime|2\s*-?\s*d\b|illustration|cartoon|일러스트|카툰|애니메이션|애니메", re.IGNORECASE)
 
+# Strong photoreal adult-exposure signals only (weak styling words like
+# swimsuit/dress/sexy alone must NOT reroute general scenes to 10Eros).
+_NSFW_PROMPT_RE = re.compile(
+    r"\b(?:nude|naked|topless|undress\w*|striptease|fully exposed|"
+    r"bare breasts?|exposed breasts?|pussy|genital\w*)\b"
+    r"|벗고|벗어|노출|전라|알몸|나체|탈의",
+    re.IGNORECASE,
+)
+_NSFW_NEG_RE = re.compile(
+    r"\b(?:no|not|never|without)\s+(?:nude|naked|topless|undress\w*)\b"
+    r"|노출\s*(?:없이|없는|금지)",
+    re.IGNORECASE,
+)
+
+
+def _has_strong_exposure_signal(prompt):
+    text = _NSFW_NEG_RE.sub("", prompt or "")
+    return bool(_NSFW_PROMPT_RE.search(text))
+
 
 def _resolve_video_branch(model_type, prompt):
     mt_raw = (model_type or "").strip().lower()
@@ -18,6 +37,8 @@ def _resolve_video_branch(model_type, prompt):
         return "portrait_nsfw"
     if _ANIME_PROMPT_RE.search(prompt or ""):
         return "anime"
+    if mt_raw in ("", "general") and _has_strong_exposure_signal(prompt):
+        return "portrait_nsfw"
     return "general"
 
 
@@ -312,13 +333,13 @@ class Tools:
         ATTACHMENTS: if the user attached an image or video in this chat, just call this tool — the attachment is resolved automatically (__files__). Do NOT list or explore ~/.open-webui/uploads with the shell, and do NOT ask the user for a file path. If you must name the input, put ONLY the bare original filename in image_path (e.g. "clip.mp4"); the tool finds the stored upload itself. Leave image_path empty to use the attached file.
         CONTINUING AN UPLOADED VIDEO ("이어지게/이어서/연장해줘"): call this tool with the attachment (image_path empty or bare filename). The tool extracts the video's last frame, generates the continuation from it, and returns ONE joined mp4 (original + continuation). Write prompt as what happens NEXT after the original ends.
         Pick model_type FIRST:
-        MANDATORY FIRST CHECK — look at the attached/input image style before anything else: if it is 2D, anime, illustration, cartoon, or drawn artwork (NOT a photoreal photo), you MUST pick model_type="anime" — regardless of character close-up, adult, nude, NSFW, or erotic content. 2D adult artwork is still "anime", never "portrait_nsfw" and never "general". Only a photoreal person close-up/adult request goes to "portrait_nsfw".
-Automatic safety net: if the prompt contains anime/2D/ANIMSTY/illustration/cartoon signals, the tool routes general or empty model_type to anime automatically; explicit portrait_nsfw is preserved.
-                - "general" (default): LTX 2.5 q8 — general scenes: animals, objects, landscapes, architecture, nature, food, vehicles, cinematic or everyday scenes, or any non-portrait request. 9 seconds total: 5s + 4s auto-extend (121f + 96f = 217f, 24fps, 512x768, sound; stage 2 extend has no negative prompt). Split the scene into two parts:
+        MANDATORY FIRST CHECK — look at the attached/input image style before anything else: if it is 2D, anime, illustration, cartoon, or drawn artwork (NOT a photoreal photo), you MUST pick model_type="anime" — regardless of character close-up, adult, nude, NSFW, or erotic content. 2D adult artwork is still "anime", never "portrait_nsfw" and never "general". A photoreal adult/exposure request goes to "portrait_nsfw" even when it is not a close-up (full-body or event scenes included).
+Automatic safety nets: if the prompt contains anime/2D/ANIMSTY/illustration/cartoon signals, the tool routes general or empty model_type to anime automatically (anime wins over exposure signals); if a photoreal prompt has strong adult-exposure signals, general or empty model_type routes to portrait_nsfw automatically; explicit portrait_nsfw/anime is preserved.
+                - "general" (default): LTX 2.5 q8 — general scenes: animals, objects, landscapes, architecture, nature, food, vehicles, cinematic or everyday scenes, or any scene without photoreal adult exposure. 9 seconds total: 5s + 4s auto-extend (121f + 96f = 217f, 24fps, 512x768, sound; stage 2 extend has no negative prompt). Split the scene into two parts:
              - prompt (0-5s, stage 1): write a detailed 120-200 word English prompt with subject, motion, camera movement, lighting, mood and sound. Begin the main action immediately and complete it within 5 seconds (avoid stalling words like 'slowly' if the action must finish).
              - extend_prompt (5-9s, stage 2): describe ONLY the continuation/aftermath after stage 1 finishes (do NOT repeat stage 1's action); keep positive wording (avoid 'no ...' / 'don't ...'). If extend_prompt is left empty, the stage-1 prompt is reused for stage 2.
         - "anime": LTX 2.5 q8 + anime LoRA — 2D / anime / illustration style characters or scenes, including 2D adult-style artwork. Pick this whenever the input image or requested style is 2D anime/illustration (NOT photoreal). 9 seconds in ONE clip, NO auto-extend (217f, 24fps, 512x768, sound): write ONE detailed 130-220 word English prompt for the full 9 seconds, lead with "2D hand-drawn anime style, clean line art, flat cel shading, ANIMSTY" and keep the character design identical to the input image. Attached-character identity lock: if an image is attached, look at the character first and explicitly write into the prompt her exact hair color and hairstyle (length, bangs/parting, twin-tails/ponytail or other shape), eye color and eye shape, ribbons, hair ornaments and accessories with their colors and placement, distinctive facial features, and the outfit's colors, cut and signature details; keep that same character throughout the whole clip and never replace her with a generic character description. If clothing is removed or changed during the scene, only the clothing changes — hair, face, eyes, ribbons and accessories stay identical. extend_prompt is ignored in this mode. When breasts are exposed, describe them in the classic Tony Taka visual-novel art style: large, wide, pale light-pink areolae with soft smooth edges, clearly and fully visible on each breast, with a small, clearly defined nipple centered in each areola; the areolae and nipples must stay clearly drawn and visible throughout, never faint, blurred, half-drawn, cropped away or disappearing.
-        - "portrait_nsfw": LTX 2.3 10Eros — ONLY for a PHOTOREAL person close-up / portrait, adult or NSFW, revealing, erotic or sexy styling, or any 10Eros-style portrait video (5s + 4s auto-extend = 9s). ALWAYS follow these rules in BOTH prompt and extend_prompt:
+        - "portrait_nsfw": LTX 2.3 10Eros — for a PHOTOREAL adult/NSFW/exposure person video — close-up, portrait, or full-body/event scene alike; revealing, erotic or sexy styling, or any 10Eros-style person video (5s + 4s auto-extend = 9s). ALWAYS follow these rules in BOTH prompt and extend_prompt:
           1) Identity lock (repeat identically in BOTH stages): describe the person concretely matching the input photo instead of 'same woman' (e.g. ethnicity, eyes, skin, hair style/color, bangs, 'consistent face and identity throughout').
           2) Face visibility & gaze lock: keep the face visible and uncovered at all times (never hide the face for >0.5s), maintaining continuous eye contact with the camera, keeping her head up and facing forward.
           3) Camera & framing lock: locked static camera, no zoom out, same close framing and distance throughout, keeping her face close to the camera.

@@ -284,7 +284,45 @@ class Tools:
         "small natural soft nipples, not erect, broad warm rosy-pink areolae with softly blended natural edges, one pair only on her breasts",
     )
 
-    def _enforce_adult_prompt(self, prompt, log):
+
+    # Adult decision priority: called tool (this code) > user original
+    # wording > model-written prompt keywords (least stable).
+    USER_ADULT_RE = re.compile(
+        r"\b(nude|topless|naked|areolae|nipples?)\b|누드|노출|알몸|벗은|벗겨|유두|유륜",
+        re.IGNORECASE,
+    )
+    USER_NEGATION_RE = re.compile(
+        r"(노출|누드|알몸)\s*(없이|말고|금지|안\s*돼|안\s*되)"
+        r"|\b(not|no|without)\s+(nude|nudity|topless|naked)\b"
+        r"|fully\s+clothed|옷\s*입은",
+        re.IGNORECASE,
+    )
+
+    @staticmethod
+    def _latest_user_text(messages):
+        if not messages:
+            return ""
+        for msg in reversed(messages):
+            if not isinstance(msg, dict) or msg.get("role") != "user":
+                continue
+            content = msg.get("content")
+            if isinstance(content, str):
+                return content
+            if isinstance(content, list):
+                parts = [p.get("text", "") for p in content if isinstance(p, dict)]
+                return " ".join(parts)
+        return ""
+
+    def _adult_state(self, prompt, messages):
+        """Return (adult, negated). User wording outranks model keywords."""
+        user = self._latest_user_text(messages)
+        if user and self.USER_NEGATION_RE.search(user):
+            return False, True
+        if user and self.USER_ADULT_RE.search(user):
+            return True, False
+        return bool(self.ADULT_PROMPT_RE.search(prompt or "")), False
+
+    def _enforce_adult_prompt(self, prompt, log, messages=None):
         p = prompt or ""
         # Preserve natural breast size/proportions for per-person individuality;
         # only strip old fixed phrases and wording contradicting the nipple/areola rule.
@@ -349,7 +387,7 @@ class Tools:
             "", p, flags=re.IGNORECASE,
         )
 
-        adult = bool(self.ADULT_PROMPT_RE.search(p))
+        adult, negated = self._adult_state(prompt, messages)
         for _v in self.NIPPLE_PHRASE_VARIANTS:
             p = re.sub(r",?\s*" + re.escape(_v), "", p, flags=re.IGNORECASE)
         had_phrase = (
@@ -367,6 +405,15 @@ class Tools:
             % (adult, had_phrase, appended)
         )
         return p
+
+
+    def _sanitize_tail(self, text):
+        """Keep fixed wording out of returns/status/logs (reverse inflow)."""
+        out = text or ""
+        for _v in self.NIPPLE_PHRASE_VARIANTS:
+            out = re.sub(re.escape(_v), "[omitted]", out, flags=re.IGNORECASE)
+        out = re.sub(r"[^,.;\n]*\b(?:areolae|nipples?)\b[^,.;\n]*", "[omitted]", out, flags=re.IGNORECASE)
+        return out
 
     def _release_lock(self, fd):
         try:
@@ -387,6 +434,7 @@ class Tools:
         seed: int | None = None,
         __metadata__=None,
         __event_emitter__=None,
+        __messages__=None,
     ) -> str:
         """
         Generate a NEW image from a text prompt using the local Qwen-Image-2.1-Turbo q8 model + Civitai NSFW UNLOCKED LoRA 0.5.
@@ -401,11 +449,9 @@ class Tools:
         composition, lighting, palette, mood, style) before calling.
         LoRA trigger guidance: for adult/nude requests, naturally include
         trigger words such as 'nude' or 'topless' in the English prompt.
-        Never describe breasts as big/large/round/perky (including 'big round boobs' variants); Qwen breast size is fixed at medium natural. Do not add these trigger
-        words for non-adult requests.
-        For adult requests preserve the subject's natural breast size and body proportions and include small soft flat nipples (not erect) with wide warm light rosy-peach or soft peach-pink areolae and softly blended natural edges, one pair only on her breasts (natural per-image variation is enforced in code).
-        Apply this expression when using this tool for adult/exposed prompts. The
-        tool also enforces this in code.
+        Do not add these trigger words for non-adult requests.
+        Adult/exposed prompts are automatically completed in code with this
+        tool's fixed adult expression.
         """
         home = Path.home()
         log_path = home / "images" / "image-gen-qwen-tool.log"
@@ -425,7 +471,7 @@ class Tools:
         w = align32(width)
         h = align32(height)
         total_steps = max(4, min(int(steps or 8), 16))
-        prompt = self._enforce_adult_prompt(prompt, log)
+        prompt = self._enforce_adult_prompt(prompt, log, __messages__)
 
         lock_fd = await self._acquire_lock(home, __event_emitter__, log)
         proc = None
@@ -572,7 +618,7 @@ class Tools:
                     for ln in output.decode(errors="ignore").replace("\r", "\n").splitlines()
                     if ln.strip()
                 ]
-                tail = "\n".join(lines[-3:])[-400:] or "(no error output)"
+                tail = self._sanitize_tail("\n".join(lines[-3:])[-400:]) or "(no error output)"
                 log(f"gen failed rc={proc.returncode} tail={tail!r}")
                 if __event_emitter__:
                     await __event_emitter__(

@@ -529,8 +529,47 @@ class Tools:
         re.IGNORECASE,
     )
     NIPPLE_PHRASE = "medium natural breasts, tiny soft flat nipples, not erect, huge wide warm light rosy-peach areolae with blurred gradient edges fading into skin, one pair only on her breasts"
+    FACE_PHRASE = "'natural skin tone, face not flushed red, no excessive blushing' 취지 포함."
 
-    def _enforce_adult_prompt(self, prompt, log):
+
+    # Adult decision priority: called tool (this code) > user original
+    # wording > model-written prompt keywords (least stable).
+    USER_ADULT_RE = re.compile(
+        r"\b(nude|topless|naked|areolae|nipples?)\b|누드|노출|알몸|벗은|벗겨|유두|유륜",
+        re.IGNORECASE,
+    )
+    USER_NEGATION_RE = re.compile(
+        r"(노출|누드|알몸)\s*(없이|말고|금지|안\s*돼|안\s*되)"
+        r"|\b(not|no|without)\s+(nude|nudity|topless|naked)\b"
+        r"|fully\s+clothed|옷\s*입은",
+        re.IGNORECASE,
+    )
+
+    @staticmethod
+    def _latest_user_text(messages):
+        if not messages:
+            return ""
+        for msg in reversed(messages):
+            if not isinstance(msg, dict) or msg.get("role") != "user":
+                continue
+            content = msg.get("content")
+            if isinstance(content, str):
+                return content
+            if isinstance(content, list):
+                parts = [p.get("text", "") for p in content if isinstance(p, dict)]
+                return " ".join(parts)
+        return ""
+
+    def _adult_state(self, prompt, messages):
+        """Return (adult, negated). User wording outranks model keywords."""
+        user = self._latest_user_text(messages)
+        if user and self.USER_NEGATION_RE.search(user):
+            return False, True
+        if user and self.USER_ADULT_RE.search(user):
+            return True, False
+        return bool(self.ADULT_PROMPT_RE.search(prompt or "")), False
+
+    def _enforce_adult_prompt(self, prompt, log, messages=None):
         p = prompt or ""
         # Remove large/perky breast-size variants (e.g. 'big round
         # perky boobs'); breast size is fixed by the phrase below.
@@ -616,23 +655,39 @@ class Tools:
             "", p, flags=re.IGNORECASE,
         )
 
-        adult = bool(self.ADULT_PROMPT_RE.search(p))
+        adult, negated = self._adult_state(prompt, messages)
         had_phrase = (
             "areolae" in p.lower()
         )
         appended = False
-        if adult and not p.rstrip().lower().endswith(self.NIPPLE_PHRASE):
-            p = p.rstrip().rstrip(",") + ", " + self.NIPPLE_PHRASE
-            appended = True
+        face_appended = False
+        if negated:
+            p = re.sub(r",?\s*" + re.escape(self.FACE_PHRASE), "", p, flags=re.IGNORECASE)
+        if adult:
+            p = re.sub(r",?\s*" + re.escape(self.FACE_PHRASE), "", p, flags=re.IGNORECASE)
+            if not p.rstrip().lower().endswith(self.NIPPLE_PHRASE.lower()):
+                p = p.rstrip().rstrip(",") + ", " + self.NIPPLE_PHRASE
+                appended = True
+            p = p.rstrip().rstrip(",") + ", " + self.FACE_PHRASE
+            face_appended = True
         p = re.sub(r"\s*,\s*,+", ", ", p)
         p = re.sub(r"\s{2,}", " ", p).strip().strip(",").strip()
         log(
             "prompt enforce adult=%s had_phrase=%s appended=%s "
-            "removed_big_round_boobs=%s"
-            % (adult, had_phrase, appended, removed_big_round_boobs)
+            "removed_big_round_boobs=%s face_appended=%s"
+            % (adult, had_phrase, appended, removed_big_round_boobs, face_appended)
         )
         return p
 
+
+
+    def _sanitize_tail(self, text):
+        """Keep fixed wording out of returns/status/logs (reverse inflow)."""
+        out = text or ""
+        for _v in (self.NIPPLE_PHRASE, self.FACE_PHRASE):
+            out = re.sub(re.escape(_v), "[omitted]", out, flags=re.IGNORECASE)
+        out = re.sub(r"[^,.;\n]*\b(?:areolae|nipples?)\b[^,.;\n]*", "[omitted]", out, flags=re.IGNORECASE)
+        return out
 
     async def edit_image(
         self,
@@ -663,13 +718,8 @@ class Tools:
         This takes about a minute (8 steps); do not call it more than once per request.
         Also use this for follow-up transformation requests ('변환', '바꿔줘', '수정해줘')
         even when no new image is attached. Do not generate a new image for such requests.
-        For adult requests always include 'medium natural breasts, tiny soft flat nipples, not erect, huge wide warm light rosy-peach areolae with blurred gradient edges fading into skin, one pair only on her breasts' (breasts medium natural; nipples tiny soft flat, not erect; areolae huge wide warm light rosy-peach with blurred gradient edges fading into skin, one pair only on her breasts).
-        Apply this expression when using this tool for adult/exposed prompts. The
-        tool also enforces this in code.
-        Face/skin rule: even in adult or climax/orgasm scenes, keep the face and skin
-        tone natural; do not make the face flushed bright red or excessively blushing.
-        In the English prompt include 'natural skin tone, face not flushed red,
-        no excessive blushing'.
+        Adult/exposed prompts are automatically completed in code with this
+        tool's fixed adult expression and natural face/skin-tone wording.
         """
         home = Path.home()
         log_path = home / "images" / "image-edit-tool.log"
@@ -681,7 +731,7 @@ class Tools:
             except Exception:
                 pass
 
-        prompt = self._enforce_adult_prompt(prompt, log)
+        prompt = self._enforce_adult_prompt(prompt, log, __messages__)
         if image_path:
             src, how = await asyncio.to_thread(self._resolve_ref, image_path.strip(), home)
             notes = [f"explicit:{how}"]
@@ -856,7 +906,7 @@ class Tools:
                     for ln in output.decode(errors="ignore").replace("\r", "\n").splitlines()
                     if ln.strip()
                 ]
-                tail = "\n".join(lines[-3:])[-400:] or "(no error output)"
+                tail = self._sanitize_tail("\n".join(lines[-3:])[-400:]) or "(no error output)"
                 log(f"edit failed rc={proc.returncode} tail={tail!r}")
                 if __event_emitter__:
                     await __event_emitter__(

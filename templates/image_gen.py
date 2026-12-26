@@ -85,6 +85,7 @@ class Tools:
             except Exception:
                 pass
 
+
     async def generate_image(
         self,
         prompt: str,
@@ -92,6 +93,7 @@ class Tools:
         height: int = 1200,
         seed: int | None = None,
         __event_emitter__=None,
+        __messages__=None,
     ) -> str:
         """
         Generate an image from a text prompt using the local Z-Image-Turbo model.

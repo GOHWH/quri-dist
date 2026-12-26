@@ -303,6 +303,16 @@
 - 원본: 맥미니 라이브 `~/owui_shared/smart_router_v3_pipe.py`(65,507자 · MD5 `67814d25…e14ba0c`) · `quri_v3_proxy.py`(9,385자) · `_h2s2_tool_image_gen_qwen.py`(26,777자 · MD5 `9bf80d2c…fd971`) · `_h2s2_tool_image_edit.py`(40,140자 · MD5 `eb25cec5…ce9974d`) 읽기 전용 반출 대조(맥미니 라이브·oMLX·DB 무접촉).
 - 파일 수 70개(스크린샷 5 포함), 압축(`quri-dist-20261225.tar.gz`) 3,118,010 B, SHA-256 `425cf7c20e7298c2bbca13ddec8e33a4bbd391cb7910d359ffe1e176a3293f71` (tar 소유자 `root/wheel` · Release `v2026.12.25` 첨부 교체).
 
+### 배포팩 7판 개편 — 성인 고정 표현을 도구 코드로 이동 · `video_gen` 노출 안전망 (2026-12-26 19:15~19:35)
+- **시스템 프롬프트에서 성인 고정 표현 절 제거** (공개 템플릿 `templates/system_prompt.template.md` 는 원래 이 절을 싣지 않아 무변경 · 라이브 기준 본체·라우터 양쪽 프롬프트 7,003자 → 6,512자 · MD5 `96bda404c8806f70717a24a91db2f77a`, 라우팅 규칙 그대로).
+- **고정 표현을 이미지 도구 코드가 자동 적용** (`templates/image_gen_qwen.py` · `templates/image_edit.py` · `owui_seed.json` specs):
+  - `image_gen_qwen` 26,777자 → **28,222자** (MD5 `70023247…`), specs 1,645 → **1,404자**: `__messages__` 수신 · 성인 판정 우선순위(호출 도구 `USER_ADULT_RE`/부정 `USER_NEGATION_RE` > 사용자 원문 > 모델 문안) · `_adult_state` · `_sanitize_tail`(반환·상태·로그에 고정 표현 비노출) · docstring 에서 고정 문구 나열을 빼고 "Adult/exposed prompts are automatically completed in code with this tool's fixed adult expression." 로 정리.
+  - `image_edit` 40,140자 → **41,859자** (MD5 `050c08cf…`), specs 2,567 → **1,942자**: 같은 우선순위 판정 + 얼굴 홍조 문구(`FACE_PHRASE`)도 코드가 자동 적용/제거.
+  - `image_gen` (Z-Image) **8,600자** (MD5 `d7ff6bdc…`, specs 1,043자 무변경): `__messages__` 파라미터만 추가 — 성인 고정 표현 로직은 넣지 않음(역유입 안전망 실험 후 제거).
+- **`video_gen` 노출 신호 안전망** (`templates/video_gen.py` · `owui_seed.json` `generate_video` specs): 45,074자 → **46,090자** (MD5 `6440d0c6…`), specs 11,328 → **11,682자** (MD5 `d8a593ed…`) — `_NSFW_PROMPT_RE`·`_NSFW_NEG_RE`·`_has_strong_exposure_signal()` 추가로 general/빈 `model_type` + 강한 성인 노출 신호(실사)면 `portrait_nsfw`(10Eros)로 자동 분기, anime 신호 우선. `portrait_nsfw` 기준도 "클로즈업이 아니어도 성인 노출 실사=portrait_nsfw"로 확장.
+- **`scripts/verify.sh`**: 템플릿·specs·DB 검증 토큰을 새 문구(`Adult/exposed prompts are automatically completed in code with this`·`USER_ADULT_RE`·`_sanitize_tail`·`FACE_PHRASE`·`_NSFW_PROMPT_RE`·`_has_strong_exposure_signal`·`anime wins over exposure signals` 등)와 구 문구 부재 검사로 교체.
+- 파일 수 70개(스크린샷 5 포함), 압축(`quri-dist-20261225.tar.gz`) 3,121,386 B, SHA-256 `7fc98fd8206815127ef4007f65c4ce2e274cb9404c7d31741d778540173b745c` (tar 소유자 `root/wheel` · Release `v2026.12.25` 첨부 교체).
+
 ---
 
 ## 버전 요약

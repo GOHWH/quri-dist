@@ -191,6 +191,11 @@ else:
     if "if prompt is accidentally empty the tool builds a context-based default prompt" not in _vgprops.get("prompt", {}).get("description", ""): errs.append("video_gen prompt param auto-expand note missing")
     if "Attached-character identity lock" in vg.get("description", "") and "pose, hand/foot positions, joint directions, start-middle-end motion, character count/positions" in _vgprops.get("prompt", {}).get("description", ""): errs.append("video_gen prompt param still has old anime pose-expansion text")
     if "AUTO: if the prompt contains anime/2D/ANIMSTY/illustration/cartoon signals" not in _vgprops.get("model_type", {}).get("description", ""): errs.append("video_gen model_type auto-route note missing")
+    if "anime wins over exposure signals" not in _vgprops.get("model_type", {}).get("description", ""): errs.append("video_gen model_type exposure safety-net note missing")
+    if "photoreal adult/NSFW/exposure person video" not in _vgprops.get("model_type", {}).get("description", ""): errs.append("video_gen model_type portrait_nsfw scope note missing")
+    if "anime wins over exposure signals" not in vg.get("description", "") or "strong adult-exposure signals" not in vg.get("description", ""): errs.append("video_gen description exposure safety net missing")
+    if "full-body or event scenes included" not in vg.get("description", ""): errs.append("video_gen description portrait_nsfw non-closeup scope missing")
+    if "scene without photoreal adult exposure" not in vg.get("description", ""): errs.append("video_gen description general exclusion missing")
 rt = open(os.path.join(pack, "templates/smart_router_v3_pipe.py"), encoding="utf-8").read()
 if not rt.startswith('"""\ntitle: {{AI_NAME}}\n'): errs.append("router header title is not {{AI_NAME}}")
 if "\nversion: 3.2.10\n" not in rt[:4000]: errs.append("router version is not 3.2.10")
@@ -198,10 +203,16 @@ for tok in ("GLIMMER_MAX_TOKENS_CAP", "GLIMMER_THINKING_BUDGET", "GLIMMER_ANSWER
     if tok not in rt: errs.append("router missing " + tok)
 for _fn in ("image_gen_qwen.py", "image_edit.py"):
     _it = open(os.path.join(pack, "templates", _fn), encoding="utf-8").read()
-    if "Apply this expression when using this tool for adult/exposed prompts" not in _it: errs.append(_fn + " missing positive adult-expression wording")
-    if "Qwen-only; never apply it to Z-Image" in _it: errs.append(_fn + " still has old Qwen-only wording")
+    if "Adult/exposed prompts are automatically completed in code with this" not in _it: errs.append(_fn + " missing adult-expression auto-in-code wording")
+    if "Apply this expression when using this tool for adult/exposed prompts" in _it: errs.append(_fn + " still has old prompt-level adult wording")
+    for _tok in ("USER_ADULT_RE", "USER_NEGATION_RE", "_adult_state", "_latest_user_text", "_sanitize_tail", "__messages__=None"):
+        if _tok not in _it: errs.append(_fn + " missing " + _tok)
+    if "natural skin tone, face not flushed red" in _it.split('"""')[-2] if _it.count('"""') >= 2 else False: errs.append(_fn + " docstring still has old fixed adult wording")
+igt = open(os.path.join(pack, "templates/image_gen.py"), encoding="utf-8").read()
+if "__messages__=None" not in igt: errs.append("image_gen.py missing __messages__ param")
+if "NIPPLE_PHRASE" in igt or "FACE_PHRASE" in igt or "fixed adult expression" in igt: errs.append("image_gen.py (Z-Image) must not carry adult fixed-expression logic")
 vt = open(os.path.join(pack, "templates/video_gen.py"), encoding="utf-8").read()
-for tok in ("_extract_last_frame", "_concat_videos", "-continued.mp4", "_ANIME_PROMPT_RE", "_resolve_video_branch", "_default_video_prompt", "Attached-character identity lock:"):
+for tok in ("_extract_last_frame", "_concat_videos", "-continued.mp4", "_ANIME_PROMPT_RE", "_resolve_video_branch", "_default_video_prompt", "Attached-character identity lock:", "_NSFW_PROMPT_RE", "_NSFW_NEG_RE", "_has_strong_exposure_signal", 'if mt_raw in ("", "general") and _has_strong_exposure_signal(prompt):', "anime wins over exposure signals", "full-body or event scenes included"):
     if tok not in vt: errs.append("video_gen.py missing " + tok)
 gt = open(os.path.join(pack, "templates/glimmer_router_filter.py"), encoding="utf-8").read()
 if "\nversion: 1.0.1\n" not in gt[:1000]: errs.append("glimmer_router_filter version is not 1.0.1")
@@ -225,17 +236,19 @@ px = open(os.path.join(pack, "templates/quri_v3_proxy.py"), encoding="utf-8").re
 if 'MODEL_ID = "quri-v3"' not in px or '"8010"' not in px: errs.append("quri_v3_proxy.py model/port mismatch")
 if '"has_tools"' not in px or "max_completion_tokens" not in px: errs.append("quri_v3_proxy.py missing max_tokens/has_tools pass-through")
 if "Qwen-only" in _specs.get("edit_image", "") or "Qwen-only" in _specs.get("generate_image_qwen", ""): errs.append("image tool specs still have old Qwen-only wording")
-if "Apply this expression when using this tool for adult/exposed prompts" not in _specs.get("edit_image", ""): errs.append("edit_image specs missing positive wording")
-if "apply this expression when using this tool for adult/exposed prompts" not in _specs.get("generate_image_qwen", ""): errs.append("generate_image_qwen specs missing positive wording")
+if "automatically completed in code with this tool's fixed expression and natural face/skin-tone wording" not in _specs.get("edit_image", ""): errs.append("edit_image specs missing auto-in-code adult wording")
+if "this tool automatically applies its fixed adult expression in code" not in _specs.get("generate_image_qwen", ""): errs.append("generate_image_qwen specs missing auto-in-code adult wording")
+if "Apply this expression when using this tool for adult/exposed prompts" in _specs.get("edit_image", "") or "apply this expression when using this tool for adult/exposed prompts" in _specs.get("generate_image_qwen", ""): errs.append("image tool specs still have old prompt-level adult wording")
+if "natural skin tone, face not flushed red" in _specs.get("edit_image", "") or "small soft flat nipples" in _specs.get("generate_image_qwen", ""): errs.append("image tool specs still carry fixed adult phrase inline")
 pl = open(os.path.join(pack, "templates/com.quri.quri-v3-proxy.plist.template"), encoding="utf-8").read()
 if "{{QURI_SERVERS_DIR}}/quri-v3-proxy.out.log" not in pl or "com.quri.quri-v3-proxy" not in pl: errs.append("quri-v3-proxy plist template mismatch")
 if errs:
     for e in errs: print("ERROR:", e)
     sys.exit(1)
-print("OK seed: smart_router_v3 3.2.10 · {{AI_NAME}} · glimmer_router off · cua_image_window 1.6.3 · video_gen anime auto-detect/identity lock/빈 prompt 해제 · 10Eros 12 negatives · proxy · guides/specs · 이미지 도구 긍정 범위 문구")
+print("OK seed: smart_router_v3 3.2.10 · {{AI_NAME}} · glimmer_router off · cua_image_window 1.6.3 · video_gen anime auto-detect/identity lock/빈 prompt 해제 · 10Eros 12 negatives · proxy · guides/specs · 이미지 도구 코드 자동 성인 표현(19:24) · video_gen 노출 안전망(19:35)")
 PY
 then
-  ok "owui_seed.json · 라우터 v3.2.10 정합성 (표시명 {{AI_NAME}} · glimmer_router 비활성 · cua v1.6.3 · video_gen anime 자동감지/첨부 캐릭터 고정/빈 prompt 자동 확장 · 10Eros 네거티브 12 · 프록시 max_tokens/has_tools · 이미지 도구 긍정 범위 문구 · guides 도구 설명)"
+  ok "owui_seed.json · 라우터 v3.2.10 정합성 (표시명 {{AI_NAME}} · glimmer_router 비활성 · cua v1.6.3 · video_gen anime 자동감지/첨부 캐릭터 고정/빈 prompt 자동 확장 · 10Eros 네거티브 12 · 프록시 max_tokens/has_tools · 이미지 도구 코드 자동 성인 표현(19:24) · video_gen 노출 안전망(19:35) · guides 도구 설명)"
 else
   fail "owui_seed.json · 라우터 v3.2.10 정합성 실패"; cat /tmp/quri_seed_check.txt
 fi
@@ -504,7 +517,16 @@ check(all(x in srtxt for x in ('HOLO2_PREEMPT_TIMEOUT", "2.0"', "HOLO2_PREEMPT_T
 for _tid in ("image_edit", "image_gen_qwen"):
     _tt = one("select content from tool where id=?", (_tid,)) or ""
     check(all(x in _tt for x in ("_omlx_headers", "_extract_loaded_models", "_fetch_omlx_status", "_is_omlx_empty", "_post_unload")), f"tool {_tid} has oMLX unload fix (loaded_models SSOT · fail-closed)")
-    check("Apply this expression when using this tool for adult/exposed prompts" in _tt and "Qwen-only" not in _tt, f"tool {_tid} adult-expression wording = positive scope (구 Qwen-only 문구 제거)")
+    check("Adult/exposed prompts are automatically completed in code with this" in _tt and "Apply this expression when using this tool for adult/exposed prompts" not in _tt, f"tool {_tid} adult-expression auto-in-code wording (구 prompt-level 문구 제거)")
+    check(all(x in _tt for x in ("USER_ADULT_RE", "USER_NEGATION_RE", "_adult_state", "_latest_user_text", "_sanitize_tail")), f"tool {_tid} adult decision priority + tail sanitize helpers")
+_vgc = one("select content from tool where id='video_gen'") or ""
+check(all(x in _vgc for x in ("_NSFW_PROMPT_RE", "_NSFW_NEG_RE", "_has_strong_exposure_signal", 'if mt_raw in ("", "general") and _has_strong_exposure_signal(prompt):', "anime wins over exposure signals")), "tool video_gen exposure safety net (_resolve_video_branch: general/empty + strong exposure → portrait_nsfw, anime first)")
+_vgs = one("select specs from tool where id='video_gen'") or ""
+check("anime wins over exposure signals" in _vgs and "full-body or event scenes included" in _vgs, "tool video_gen specs exposure safety-net wording")
+_igc = one("select content from tool where id='image_gen'") or ""
+check("__messages__=None" in _igc and "NIPPLE_PHRASE" not in _igc and "FACE_PHRASE" not in _igc, "tool image_gen (Z-Image) has __messages__ param and no adult fixed-expression logic")
+_igc2 = one("select content from tool where id='image_edit'") or ""
+check("FACE_PHRASE" in _igc2 and "natural skin tone, face not flushed red, no excessive blushing" in _igc2, "tool image_edit applies face/skin-tone wording in code (FACE_PHRASE)")
 for tid, want in (("ask_glimmer", 1250), ("find_ui_coord", 1209)):
     spc = one("select length(specs) from tool where id=?", (tid,))
     check(spc == want, f"tool {tid} compressed schema specs={spc} (기대 {want})")
